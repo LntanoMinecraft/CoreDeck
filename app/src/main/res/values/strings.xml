@@ -68,6 +68,8 @@
     <string name="overview_reboot_system">重启系统</string>
     <string name="overview_reboot_bootloader">引导模式</string>
     <string name="overview_reboot_recovery">恢复模式</string>
+    <string name="overview_reboot_to_bootloader">重启至引导模式</string>
+    <string name="overview_reboot_to_recovery">重启至恢复模式</string>
     <string name="overview_reboot_confirm_title">确认电源操作</string>
     <string name="overview_reboot_confirm_msg">即将执行“%1$s”，请确认未保存任务已处理。</string>
 

@@ -11,51 +11,50 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * 优先免权限调用系统 Google Sans Flex（显式开启 ROND = 100 圆角可变轴），
- * 在旧系统上自动优雅回退至系统无衬线字体，保持零额外字体体积开销。
+ * 仅开启 Google Sans Flex 的圆角可变轴（ROND = 100），
+ * 严禁硬编码 wght 可变轴，确保字重粗细跟随系统且避免触发中文 CJK 伪粗体发糊。
  */
+@OptIn(ExperimentalTextApi::class)
+private val RondOnlyVariation = FontVariation.Settings(
+    FontVariation.Setting("ROND", 100f)
+)
+
 @OptIn(ExperimentalTextApi::class)
 val DeckFontFamily: FontFamily = runCatching {
     FontFamily(
         Font(
             familyName = DeviceFontFamilyName("google-sans-flex"),
             weight = FontWeight.Normal,
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(400),
-                FontVariation.Setting("ROND", 100f)
-            )
+            variationSettings = RondOnlyVariation
         ),
         Font(
             familyName = DeviceFontFamilyName("google-sans-flex"),
             weight = FontWeight.Medium,
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(500),
-                FontVariation.Setting("ROND", 100f)
-            )
+            variationSettings = RondOnlyVariation
         ),
         Font(
             familyName = DeviceFontFamilyName("google-sans-flex"),
             weight = FontWeight.SemiBold,
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(600),
-                FontVariation.Setting("ROND", 100f)
-            )
+            variationSettings = RondOnlyVariation
         ),
         Font(
             familyName = DeviceFontFamilyName("google-sans-flex"),
             weight = FontWeight.Bold,
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(700),
-                FontVariation.Setting("ROND", 100f)
-            )
+            variationSettings = RondOnlyVariation
         )
     )
 }.getOrElse { FontFamily.SansSerif }
 
+/**
+ * 对齐系统设置页的字重层级：
+ * - 页面大标题：SemiBold
+ * - 分组小标题 / 卡片主标题 / 徽章与按钮：Medium
+ * - 正文 / 说明 / 副标题 / 包名 / UID：Normal
+ */
 val DeckTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = DeckFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 32.sp,
         lineHeight = 38.sp,
         letterSpacing = (-0.5).sp,
@@ -63,34 +62,34 @@ val DeckTypography = Typography(
     ),
     headlineMedium = TextStyle(
         fontFamily = DeckFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
         letterSpacing = (-0.5).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = DeckFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.3).sp
     ),
     titleLarge = TextStyle(
         fontFamily = DeckFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
         letterSpacing = (-0.3).sp
     ),
     titleMedium = TextStyle(
         fontFamily = DeckFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 22.sp
     ),
     titleSmall = TextStyle(
         fontFamily = DeckFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
@@ -114,7 +113,7 @@ val DeckTypography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = DeckFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp
     ),

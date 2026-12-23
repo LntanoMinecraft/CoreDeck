@@ -71,6 +71,7 @@ import com.lntano.coredeck.domain.model.SnapshotPhase
 import com.lntano.coredeck.ui.addons.copyUriToCache
 import com.lntano.coredeck.ui.components.DeckConfirmDialog
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
+import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.onEach
@@ -163,23 +164,30 @@ fun ToolsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringResource(R.string.tools_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-        )
-
+    ProgressiveBlurScaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.tools_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+            )
+        }
+    ) { topContentPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topContentPadding + 8.dp,
+                bottom = 112.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 分区 1：槽位与镜像维护
@@ -263,7 +271,7 @@ fun ToolsScreen(
                                     Text(
                                         text = stringResource(R.string.tools_ota_guard_title),
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = stringResource(R.string.tools_ota_guard_desc),
@@ -389,7 +397,7 @@ fun ToolsScreen(
                                     if (isDryRun) R.string.tools_clean_start_preview
                                     else R.string.tools_clean_start_apply
                                 ),
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -413,7 +421,7 @@ fun ToolsScreen(
                                 Text(
                                     text = stringResource(R.string.tools_clean_summary_title),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 StatusPill(
                                     text = stringResource(
@@ -583,7 +591,7 @@ private fun ToolActionRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = accentColor
             )
             Spacer(modifier = Modifier.height(2.dp))
@@ -619,7 +627,7 @@ private fun MetricTile(
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -667,7 +675,7 @@ private fun OtaGuardPickerSheet(
             Text(
                 text = stringResource(R.string.tools_ota_guard_pick_title),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(10.dp))
             if (addons.isEmpty()) {
@@ -698,7 +706,7 @@ private fun OtaGuardPickerSheet(
                                 Text(
                                     text = mod.name,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

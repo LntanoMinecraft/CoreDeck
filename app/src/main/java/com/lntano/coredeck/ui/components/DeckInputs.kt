@@ -186,7 +186,7 @@ fun DeckConfirmDialog(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
         },
         text = {
@@ -203,7 +203,7 @@ fun DeckConfirmDialog(
                     contentColor = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
             ) {
-                Text(confirmText, fontWeight = FontWeight.SemiBold)
+                Text(confirmText, fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {

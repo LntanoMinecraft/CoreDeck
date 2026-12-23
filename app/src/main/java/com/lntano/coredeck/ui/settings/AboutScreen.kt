@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,14 +32,64 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lntano.coredeck.BuildConfig
 import com.lntano.coredeck.R
 import com.lntano.coredeck.ui.components.StatusPill
+
+/** 关于页纯逻辑常量与格式化（供单元测试验证） */
+object AboutMeta {
+    const val GITHUB_URL = "https://github.com/LntanoMinecraft/CoreDeck"
+    const val COOLAPK_URL = "https://www.coolapk.com/u/34054336"
+
+    fun formatVersionBadge(versionName: String, versionCode: Int): String {
+        val safeName = versionName.trim().removePrefix("v").ifEmpty { "0.0.0" }
+        return "v$safeName ($versionCode)"
+    }
+}
+
+/**
+ * 安全组合绘制自适应应用图标（严禁对 adaptive-icon XML 直接调用 painterResource(R.mipmap.ic_launcher)）。
+ */
+@Composable
+fun CoreDeckAppIcon(
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    size: Dp = 92.dp
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(24.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_background),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // 按自适应图标 108dp 画布安全区放大，与桌面图标观感对齐
+                    scaleX = 1.38f
+                    scaleY = 1.38f
+                }
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,7 +99,9 @@ fun AboutScreen(
     val context = LocalContext.current
 
     fun openUrl(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         runCatching { context.startActivity(intent) }
     }
 
@@ -62,7 +115,7 @@ fun AboutScreen(
                 Text(
                     text = stringResource(R.string.about_title),
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             },
             navigationIcon = {
@@ -84,22 +137,16 @@ fun AboutScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(R.mipmap.ic_launcher),
-                contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier
-                    .size(92.dp)
-                    .clip(RoundedCornerShape(24.dp))
-            )
+            CoreDeckAppIcon(contentDescription = stringResource(R.string.app_name))
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(8.dp))
             StatusPill(
-                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                text = AboutMeta.formatVersionBadge(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
             )
@@ -130,12 +177,12 @@ fun AboutScreen(
                 AboutLinkRow(
                     title = stringResource(R.string.about_github_title),
                     subtitle = stringResource(R.string.about_github_sub),
-                    onClick = { openUrl("https://github.com/LntanoMinecraft/CoreDeck") }
+                    onClick = { openUrl(AboutMeta.GITHUB_URL) }
                 )
                 AboutLinkRow(
                     title = stringResource(R.string.about_coolapk_title),
                     subtitle = stringResource(R.string.about_coolapk_sub),
-                    onClick = { openUrl("https://www.coolapk.com/u/34054336") }
+                    onClick = { openUrl(AboutMeta.COOLAPK_URL) }
                 )
             }
         }
@@ -159,7 +206,7 @@ private fun AboutLinkRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = subtitle,

@@ -4,7 +4,6 @@ import android.app.LocaleManager
 import android.os.Build
 import android.os.LocaleList
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -61,6 +60,7 @@ import com.lntano.coredeck.core.prefs.DeckPreferences
 import com.lntano.coredeck.core.prefs.DeckSettings
 import com.lntano.coredeck.core.prefs.ThemeMode
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
+import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.theme.BuiltInPalettes
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -97,31 +97,38 @@ fun SettingsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back)
+    ProgressiveBlurScaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-        )
-
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back)
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+            )
+        }
+    ) { topContentPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topContentPadding + 8.dp,
+                bottom = 28.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. 行为偏好
@@ -141,7 +148,7 @@ fun SettingsScreen(
                                 Text(
                                     text = stringResource(R.string.settings_default_dry_run),
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_default_dry_run_desc),
@@ -164,7 +171,7 @@ fun SettingsScreen(
                             Text(
                                 text = stringResource(R.string.settings_terminal_font),
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "${settings.terminalFontSp} sp",
@@ -200,7 +207,7 @@ fun SettingsScreen(
                             Text(
                                 text = stringResource(R.string.settings_theme_mode),
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             DeckSegmentedPill(
@@ -220,7 +227,7 @@ fun SettingsScreen(
                             Text(
                                 text = stringResource(R.string.settings_language),
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             DeckSegmentedPill(
@@ -249,7 +256,7 @@ fun SettingsScreen(
                                     Text(
                                         text = stringResource(R.string.settings_dynamic_color),
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = stringResource(R.string.settings_dynamic_color_desc),
@@ -270,7 +277,7 @@ fun SettingsScreen(
                             Text(
                                 text = stringResource(R.string.settings_palette),
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Row(
@@ -350,7 +357,7 @@ fun SettingsScreen(
                         Text(
                             text = stringResource(R.string.settings_about_entry),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
                         Text(

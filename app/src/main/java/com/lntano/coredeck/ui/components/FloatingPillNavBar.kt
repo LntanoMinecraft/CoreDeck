@@ -124,7 +124,7 @@ fun FloatingPillNavBar(
                                 Text(
                                     text = stringResource(tab.labelRes),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = contentColor,
                                     maxLines = 1,
                                     softWrap = false

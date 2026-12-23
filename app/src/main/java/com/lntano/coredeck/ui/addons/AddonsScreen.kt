@@ -62,6 +62,7 @@ import com.lntano.coredeck.data.AddonRepository
 import com.lntano.coredeck.domain.model.AddonItem
 import com.lntano.coredeck.domain.model.BackendKind
 import com.lntano.coredeck.domain.model.EnvSnapshot
+import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -119,51 +120,60 @@ fun AddonsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.addons_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (addons.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        StatusPill(
-                            text = stringResource(R.string.addons_count_fmt, addons.size),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            actions = {
-                IconButton(onClick = ::refresh, enabled = !loading) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.action_refresh)
-                    )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-        )
+    ProgressiveBlurScaffold(
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.addons_title),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (addons.isNotEmpty()) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                StatusPill(
+                                    text = stringResource(R.string.addons_count_fmt, addons.size),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = ::refresh, enabled = !loading) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.action_refresh)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
 
-        if (loading) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clip(CircleShape)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
+                if (loading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .clip(CircleShape)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
         }
-
+    ) { topContentPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topContentPadding + 8.dp,
+                bottom = 112.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 顶部安装按钮
@@ -188,7 +198,7 @@ fun AddonsScreen(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.addons_install_local), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.addons_install_local), fontWeight = FontWeight.Medium)
                 }
             }
 
@@ -273,7 +283,7 @@ private fun AddonCard(
                     Text(
                         text = item.name,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

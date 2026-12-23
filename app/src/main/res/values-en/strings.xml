@@ -65,9 +65,11 @@
     <string name="overview_snapshot_needs_reboot">Reboot needed</string>
     <string name="overview_snapshot_file">Log file</string>
     <string name="overview_power_section">Power</string>
-    <string name="overview_reboot_system">System</string>
+    <string name="overview_reboot_system">Reboot system</string>
     <string name="overview_reboot_bootloader">Bootloader</string>
     <string name="overview_reboot_recovery">Recovery</string>
+    <string name="overview_reboot_to_bootloader">Reboot to Bootloader</string>
+    <string name="overview_reboot_to_recovery">Reboot to Recovery</string>
     <string name="overview_reboot_confirm_title">Confirm reboot</string>
     <string name="overview_reboot_confirm_msg">Proceed with rebooting to %1$s?</string>
 

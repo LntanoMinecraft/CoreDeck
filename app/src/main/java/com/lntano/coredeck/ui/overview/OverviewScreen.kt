@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,10 +28,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +58,7 @@ import com.lntano.coredeck.domain.model.RebootTarget
 import com.lntano.coredeck.domain.model.SnapshotPhase
 import com.lntano.coredeck.ui.components.DeckConfirmDialog
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
+import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
 import kotlinx.coroutines.launch
 
@@ -69,49 +73,66 @@ fun OverviewScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showPowerSheet by remember { mutableStateOf(false) }
     var pendingReboot by remember { mutableStateOf<RebootTarget?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+    ProgressiveBlurScaffold(
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    actions = {
+                        if (env.privilegeGranted) {
+                            IconButton(onClick = { showPowerSheet = true }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_deck_power),
+                                    contentDescription = stringResource(R.string.overview_power_section),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = onRefresh, enabled = !isLoading) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.action_refresh)
+                            )
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.action_settings)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
-            },
-            actions = {
-                IconButton(onClick = onRefresh, enabled = !isLoading) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.action_refresh)
+                if (isLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .clip(CircleShape)
                     )
                 }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = stringResource(R.string.action_settings)
-                    )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-        )
-
-        if (isLoading) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clip(CircleShape)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
+            }
         }
-
+    ) { topContentPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topContentPadding + 8.dp,
+                bottom = 112.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. 运行环境状态卡（直接展示运行时探测返回信息）
@@ -130,7 +151,7 @@ fun OverviewScreen(
                             Text(
                                 text = stringResource(R.string.overview_env_card),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             )
                             StatusPill(
                                 text = stringResource(
@@ -200,7 +221,7 @@ fun OverviewScreen(
                             Text(
                                 text = stringResource(R.string.overview_policy_card),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -283,7 +304,7 @@ fun OverviewScreen(
                                 Text(
                                     text = stringResource(R.string.overview_snapshot_card),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 StatusPill(
                                     text = buildString {
@@ -319,35 +340,57 @@ fun OverviewScreen(
                     }
                 }
             }
+        }
+    }
 
-            // 4. 快捷电源菜单
-            if (env.privilegeGranted) {
-                item {
-                    Text(
-                        text = stringResource(R.string.overview_power_section),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        PowerTile(
+    if (showPowerSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showPowerSheet = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.overview_power_section),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        PowerMenuRow(
                             label = stringResource(R.string.overview_reboot_system),
-                            modifier = Modifier.weight(1f),
-                            onClick = { pendingReboot = RebootTarget.SYSTEM }
+                            onClick = {
+                                showPowerSheet = false
+                                pendingReboot = RebootTarget.SYSTEM
+                            }
                         )
-                        PowerTile(
-                            label = stringResource(R.string.overview_reboot_bootloader),
-                            modifier = Modifier.weight(1f),
-                            onClick = { pendingReboot = RebootTarget.BOOTLOADER }
+                        PowerMenuRow(
+                            label = stringResource(R.string.overview_reboot_to_bootloader),
+                            onClick = {
+                                showPowerSheet = false
+                                pendingReboot = RebootTarget.BOOTLOADER
+                            }
                         )
-                        PowerTile(
-                            label = stringResource(R.string.overview_reboot_recovery),
-                            modifier = Modifier.weight(1f),
-                            onClick = { pendingReboot = RebootTarget.RECOVERY }
+                        PowerMenuRow(
+                            label = stringResource(R.string.overview_reboot_to_recovery),
+                            onClick = {
+                                showPowerSheet = false
+                                pendingReboot = RebootTarget.RECOVERY
+                            }
                         )
                     }
                 }
@@ -358,8 +401,8 @@ fun OverviewScreen(
     pendingReboot?.let { target ->
         val label = when (target) {
             RebootTarget.SYSTEM -> stringResource(R.string.overview_reboot_system)
-            RebootTarget.BOOTLOADER -> stringResource(R.string.overview_reboot_bootloader)
-            RebootTarget.RECOVERY -> stringResource(R.string.overview_reboot_recovery)
+            RebootTarget.BOOTLOADER -> stringResource(R.string.overview_reboot_to_bootloader)
+            RebootTarget.RECOVERY -> stringResource(R.string.overview_reboot_to_recovery)
         }
         DeckConfirmDialog(
             title = stringResource(R.string.overview_reboot_confirm_title),
@@ -391,7 +434,6 @@ private fun EnvInfoRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -399,43 +441,42 @@ private fun EnvInfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun PowerTile(
+private fun PowerMenuRow(
     label: String,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_deck_power),
-                    contentDescription = label,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Icon(
+                painter = painterResource(R.drawable.ic_deck_power),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
             )
         }
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lntano.coredeck.R
 import com.lntano.coredeck.core.apps.AppMetaCache
@@ -80,6 +81,7 @@ import com.lntano.coredeck.domain.model.InstalledPkg
 import com.lntano.coredeck.domain.model.PolicyItem
 import com.lntano.coredeck.ui.components.DeckSearchField
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
+import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
 import kotlinx.coroutines.launch
 
@@ -127,31 +129,58 @@ fun AccessScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringResource(R.string.access_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+    ProgressiveBlurScaffold(
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.access_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { refreshAll(fetchTimes = true) },
+                            enabled = !loading && env.backendKind == BackendKind.PRIMARY
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.action_refresh))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
-            },
-            actions = {
-                IconButton(
-                    onClick = { refreshAll(fetchTimes = true) },
-                    enabled = !loading && env.backendKind == BackendKind.PRIMARY
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.action_refresh))
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-        )
 
+                if (env.privilegeGranted && env.backendKind == BackendKind.PRIMARY) {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        DeckSegmentedPill(
+                            options = listOf(
+                                stringResource(R.string.access_tab_policy),
+                                stringResource(R.string.access_tab_exclusion)
+                            ),
+                            selectedIndex = activeSegment,
+                            onSelect = { activeSegment = it }
+                        )
+                    }
+
+                    if (loading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .clip(CircleShape)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                }
+            }
+        }
+    ) { topContentPadding ->
         if (!env.privilegeGranted || env.backendKind != BackendKind.PRIMARY) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .padding(top = topContentPadding, start = 24.dp, end = 24.dp, bottom = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
@@ -165,7 +194,7 @@ fun AccessScreen(
                         Text(
                             text = stringResource(R.string.access_unsupported_title),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -179,27 +208,7 @@ fun AccessScreen(
                     }
                 }
             }
-            return@Column
-        }
-
-        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-            DeckSegmentedPill(
-                options = listOf(
-                    stringResource(R.string.access_tab_policy),
-                    stringResource(R.string.access_tab_exclusion)
-                ),
-                selectedIndex = activeSegment,
-                onSelect = { activeSegment = it }
-            )
-        }
-
-        if (loading) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clip(CircleShape)
-            )
+            return@ProgressiveBlurScaffold
         }
 
         if (activeSegment == 0) {
@@ -208,6 +217,7 @@ fun AccessScreen(
                 policyRows = policyRows,
                 appMetaCache = appMetaCache,
                 metaMap = metaMap,
+                topContentPadding = topContentPadding,
                 onToggle = { uid, pkgName, grant ->
                     scope.launch {
                         val ok = accessRepo.setPolicy(uid, pkgName, grant)
@@ -228,6 +238,7 @@ fun AccessScreen(
                 installedPkgs = installedPkgs,
                 appMetaCache = appMetaCache,
                 metaMap = metaMap,
+                topContentPadding = topContentPadding,
                 onToggleMaster = { next ->
                     scope.launch {
                         if (accessRepo.setExclusionEnabled(next)) {
@@ -269,6 +280,7 @@ private fun PolicyPane(
     policyRows: List<PolicyItem>,
     appMetaCache: AppMetaCache,
     metaMap: MutableMap<String, AppVisualMeta>,
+    topContentPadding: Dp,
     onToggle: (uid: Int, pkgName: String, grant: Boolean) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -318,125 +330,130 @@ private fun PolicyPane(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-            DeckSearchField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = stringResource(R.string.search_hint)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    0 to R.string.access_filter_granted,
-                    1 to R.string.access_filter_user,
-                    2 to R.string.access_filter_all
-                ).forEach { (idx, res) ->
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = topContentPadding + 6.dp,
+            bottom = 112.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "policy_filters") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                DeckSearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(R.string.search_hint)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        0 to R.string.access_filter_granted,
+                        1 to R.string.access_filter_user,
+                        2 to R.string.access_filter_all
+                    ).forEach { (idx, res) ->
+                        FilterChip(
+                            selected = filterMode == idx,
+                            onClick = { filterMode = idx },
+                            label = { Text(stringResource(res)) },
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
+                            )
+                        )
+                    }
                     FilterChip(
-                        selected = filterMode == idx,
-                        onClick = { filterMode = idx },
-                        label = { Text(stringResource(res)) },
+                        selected = sortRecent,
+                        onClick = { sortRecent = !sortRecent },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (sortRecent) R.string.access_sort_recent else R.string.access_sort_name
+                                )
+                            )
+                        },
                         border = null,
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
                         )
                     )
                 }
-                FilterChip(
-                    selected = sortRecent,
-                    onClick = { sortRecent = !sortRecent },
-                    label = {
-                        Text(
-                            stringResource(
-                                if (sortRecent) R.string.access_sort_recent else R.string.access_sort_name
-                            )
-                        )
-                    },
-                    border = null,
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                )
             }
         }
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (displayItems.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.empty_list),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+        if (displayItems.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.empty_list),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            items(displayItems, key = { "${it.uid}_${it.packageName}" }) { row ->
+                LaunchedEffect(row.packageName, row.apkPath) {
+                    if (row.apkPath.isNotBlank() && row.packageName !in metaMap) {
+                        metaMap[row.packageName] = appMetaCache.load(row.packageName, row.apkPath)
                     }
                 }
-            } else {
-                items(displayItems, key = { "${it.uid}_${it.packageName}" }) { row ->
-                    LaunchedEffect(row.packageName, row.apkPath) {
-                        if (row.apkPath.isNotBlank() && row.packageName !in metaMap) {
-                            metaMap[row.packageName] = appMetaCache.load(row.packageName, row.apkPath)
-                        }
-                    }
-                    val meta = metaMap[row.packageName]
-                    val title = when {
-                        row.isShell -> stringResource(R.string.access_shell_label)
-                        row.isUnknown -> stringResource(R.string.access_unknown_app)
-                        else -> meta?.label ?: row.packageName
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
+                val meta = metaMap[row.packageName]
+                val title = when {
+                    row.isShell -> stringResource(R.string.access_shell_label)
+                    row.isUnknown -> stringResource(R.string.access_unknown_app)
+                    else -> meta?.label ?: row.packageName
+                }
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconAvatar(meta = meta, fallbackText = title)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${row.packageName.ifBlank { "-" }} · ${stringResource(R.string.access_uid_fmt, row.uid)}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Switch(
-                                checked = row.isGranted,
-                                onCheckedChange = { checked ->
-                                    onToggle(row.uid, row.packageName, checked)
-                                }
+                        AppIconAvatar(meta = meta, fallbackText = title)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${row.packageName.ifBlank { "-" }} · ${stringResource(R.string.access_uid_fmt, row.uid)}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = row.isGranted,
+                            onCheckedChange = { checked ->
+                                onToggle(row.uid, row.packageName, checked)
+                            }
+                        )
                     }
                 }
             }
@@ -452,6 +469,7 @@ private fun ExclusionPane(
     installedPkgs: List<InstalledPkg>,
     appMetaCache: AppMetaCache,
     metaMap: MutableMap<String, AppVisualMeta>,
+    topContentPadding: Dp,
     onToggleMaster: (Boolean) -> Unit,
     onRemoveProcess: (pkg: String, proc: String) -> Unit,
     onRemovePackages: (Collection<String>) -> Unit,
@@ -468,7 +486,12 @@ private fun ExclusionPane(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = topContentPadding + 6.dp,
+            bottom = 112.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 总开关卡片
@@ -486,7 +509,7 @@ private fun ExclusionPane(
                         Text(
                             text = stringResource(R.string.access_exclusion_master),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = stringResource(R.string.access_exclusion_master_desc),
@@ -584,7 +607,7 @@ private fun ExclusionPane(
                                 Text(
                                     text = title,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -731,7 +754,7 @@ private fun ExclusionAddSheet(
             Text(
                 text = stringResource(R.string.access_picker_title),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(10.dp))
             DeckSearchField(
@@ -794,7 +817,7 @@ private fun ExclusionAddSheet(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -853,7 +876,7 @@ internal fun AppIconAvatar(
             Text(
                 text = fallbackText.take(1).uppercase(),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
             )
         }
