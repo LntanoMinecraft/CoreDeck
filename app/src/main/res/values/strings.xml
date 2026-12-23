@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 应用基础信息 -->
+    <string name="app_name">核匣</string>
+    <string name="app_tagline">本地系统与模块维护工具</string>
+
+    <!-- 底部导航 -->
+    <string name="nav_overview">概览</string>
+    <string name="nav_addons">模块</string>
+    <string name="nav_access">权限</string>
+    <string name="nav_tools">工具</string>
+
+    <!-- 通用操作 -->
+    <string name="action_refresh">刷新</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_confirm">确认</string>
+    <string name="action_continue">继续</string>
+    <string name="action_close">关闭</string>
+    <string name="action_back">返回</string>
+    <string name="action_settings">设置</string>
+    <string name="action_retry">重试</string>
+    <string name="action_select_all">全选</string>
+    <string name="action_clear_selection">清空</string>
+    <string name="action_remove">移除</string>
+    <string name="action_add">添加</string>
+    <string name="action_apply">应用</string>
+    <string name="action_copy">复制</string>
+    <string name="action_export">导出</string>
+    <string name="action_stop">中止</string>
+    <string name="action_expand">展开</string>
+    <string name="action_collapse">收起</string>
+    <string name="action_reboot_now">立即重启</string>
+    <string name="copied_tip">已复制到剪贴板</string>
+    <string name="exported_tip">日志已导出</string>
+    <string name="export_failed_tip">导出失败</string>
+    <string name="loading">正在读取…</string>
+    <string name="search_hint">搜索名称或包名</string>
+    <string name="empty_list">暂无数据</string>
+    <string name="status_unknown">未知</string>
+    <string name="status_none">不支持 / 无</string>
+
+    <!-- 概览页 -->
+    <string name="overview_title">概览</string>
+    <string name="overview_env_card">运行环境</string>
+    <string name="overview_backend">底层方案</string>
+    <string name="overview_version">版本</string>
+    <string name="overview_slot">活动槽位</string>
+    <string name="overview_selinux">安全策略</string>
+    <string name="overview_user">当前用户</string>
+    <string name="overview_priv_ok">已授权</string>
+    <string name="overview_priv_denied">未授权</string>
+    <string name="overview_priv_missing">环境缺失</string>
+    <string name="overview_priv_guide">请先在对应管理器中为本应用授予高级执行权限，完成后点击刷新。</string>
+    <string name="overview_policy_card">策略联动</string>
+    <string name="overview_policy_desc">切换隔离名单执行模式，变更即时写入。</string>
+    <string name="overview_policy_default">默认模式</string>
+    <string name="overview_policy_whitelist">白名单模式</string>
+    <string name="overview_policy_updated">联动策略已更新</string>
+    <string name="overview_policy_failed">联动策略切换失败</string>
+    <string name="overview_snapshot_card">系统更新快照</string>
+    <string name="overview_snapshot_initiated">等待合并</string>
+    <string name="overview_snapshot_merging">正在合并</string>
+    <string name="overview_snapshot_completed">合并完成</string>
+    <string name="overview_snapshot_failed">合并异常</string>
+    <string name="overview_snapshot_needs_reboot">需重启完成</string>
+    <string name="overview_snapshot_file">来源日志</string>
+    <string name="overview_power_section">快捷电源</string>
+    <string name="overview_reboot_system">重启系统</string>
+    <string name="overview_reboot_bootloader">引导模式</string>
+    <string name="overview_reboot_recovery">恢复模式</string>
+    <string name="overview_reboot_confirm_title">确认电源操作</string>
+    <string name="overview_reboot_confirm_msg">即将执行“%1$s”，请确认未保存任务已处理。</string>
+
+    <!-- 模块页 -->
+    <string name="addons_title">模块</string>
+    <string name="addons_install_local">安装本地模块</string>
+    <string name="addons_install_unsupported">当前底层方案不支持从本页直接安装，请使用对应官方工具。</string>
+    <string name="addons_install_terminal_title">安装本地模块</string>
+    <string name="addons_action_terminal_title">模块脚本 · %1$s</string>
+    <string name="addons_copy_cache_failed">无法读取所选压缩包</string>
+    <string name="addons_status_active">已启用</string>
+    <string name="addons_status_disabled">已禁用</string>
+    <string name="addons_status_remove">待卸载</string>
+    <string name="addons_status_update">待更新</string>
+    <string name="addons_run_action">运行脚本</string>
+    <string name="addons_mark_remove">标记卸载</string>
+    <string name="addons_undo_remove">撤销卸载</string>
+    <string name="addons_empty">未检测到已安装模块</string>
+    <string name="addons_reboot_hint">状态变更将于重启后生效</string>
+    <string name="addons_count_fmt">共 %1$d 个</string>
+
+    <!-- 权限与隐藏页 -->
+    <string name="access_title">权限</string>
+    <string name="access_tab_policy">授权管理</string>
+    <string name="access_tab_exclusion">排除列表</string>
+    <string name="access_unsupported_title">当前环境不可用</string>
+    <string name="access_unsupported_desc">此页面仅适配支持本地策略库与排除名单的底层方案。</string>
+    <string name="access_filter_granted">已授权</string>
+    <string name="access_filter_user">第三方</string>
+    <string name="access_filter_all">全部</string>
+    <string name="access_sort_recent">最近安装</string>
+    <string name="access_sort_name">名称排序</string>
+    <string name="access_shell_label">ADB Shell</string>
+    <string name="access_unknown_app">未知或已卸载应用</string>
+    <string name="access_uid_fmt">UID %1$d</string>
+    <string name="access_policy_granted">已写入授权策略</string>
+    <string name="access_policy_revoked">已收回授权策略</string>
+    <string name="access_policy_failed">策略更新失败</string>
+    <string name="access_exclusion_master">启用排除列表</string>
+    <string name="access_exclusion_master_desc">按应用进程隔离系统修改视图</string>
+    <string name="access_exclusion_add">添加应用</string>
+    <string name="access_exclusion_proc_count">%1$d 个进程</string>
+    <string name="access_exclusion_main_proc">主进程</string>
+    <string name="access_exclusion_remove_pkg">移除整包</string>
+    <string name="access_exclusion_batch_remove">批量移除 (%1$d)</string>
+    <string name="access_exclusion_empty">排除列表为空</string>
+    <string name="access_picker_title">添加至排除列表</string>
+    <string name="access_picker_scope_user">第三方应用</string>
+    <string name="access_picker_scope_all">全部应用</string>
+    <string name="access_picker_mode_main">仅主进程</string>
+    <string name="access_picker_mode_running">主进程 + 运行中子进程</string>
+    <string name="access_picker_confirm">添加所选 (%1$d)</string>
+    <string name="access_exclusion_updated">排除列表已更新</string>
+
+    <!-- 工具箱页 -->
+    <string name="tools_title">工具</string>
+    <string name="tools_section_slot">槽位与镜像维护</string>
+    <string name="tools_section_clean">系统缓存安全清理</string>
+    <string name="tools_slot_inactive">安装到未激活槽位</string>
+    <string name="tools_slot_inactive_desc">OTA 后台写入 100%% 后、重启前使用</string>
+    <string name="tools_slot_current">直接安装到当前槽位</string>
+    <string name="tools_slot_current_desc">备份当前分区后重建并回写（救援用）</string>
+    <string name="tools_slot_local_img">处理本地 .img 镜像</string>
+    <string name="tools_slot_local_img_desc">通过系统选择器导入并输出到 Download</string>
+    <string name="tools_slot_restore">还原原厂镜像</string>
+    <string name="tools_slot_restore_desc">OTA 校验不通过前临时恢复原厂启动分区</string>
+    <string name="tools_slot_unavailable">未检测到可用镜像工具组件，已隐藏写入操作。</string>
+    <string name="tools_slot_inactive_warn_title">确认操作未激活槽位</string>
+    <string name="tools_slot_inactive_warn_msg">仅限系统 OTA 提示“立即重启”且尚未重启时执行。若已进入新系统，请改用“直接安装到当前槽位”。执行前将自动备份目标槽位原厂镜像至 Download。</string>
+    <string name="tools_slot_current_warn_title">确认写入当前活动槽位</string>
+    <string name="tools_slot_current_warn_msg">操作当前启动分区具有一定风险。执行前将自动备份至 Download 并在写入后进行独立目录回读校验。</string>
+    <string name="tools_slot_restore_warn_title">确认还原原厂镜像</string>
+    <string name="tools_slot_restore_warn_msg">还原成功后切勿立即重启！请先完成系统 OTA 更新，再回到本页执行“安装到未激活槽位”。</string>
+    <string name="tools_terminal_slot_inactive">未激活槽位维护</string>
+    <string name="tools_terminal_slot_current">当前槽位维护</string>
+    <string name="tools_terminal_slot_local">本地镜像处理</string>
+    <string name="tools_terminal_slot_restore">原厂镜像还原</string>
+    <string name="tools_ota_guard_title">OTA 护航清单</string>
+    <string name="tools_ota_guard_desc">记住高风险模块，升级重启前一键临时禁用</string>
+    <string name="tools_ota_guard_selected_fmt">已选 %1$d 个模块</string>
+    <string name="tools_ota_guard_suspended_fmt">已暂禁 %1$d 个</string>
+    <string name="tools_ota_guard_disable">临时禁用</string>
+    <string name="tools_ota_guard_restore">恢复模块</string>
+    <string name="tools_ota_guard_pick_title">选择护航模块</string>
+    <string name="tools_ota_guard_done_disable">已临时禁用 %1$d 个模块</string>
+    <string name="tools_ota_guard_done_restore">已恢复 %1$d 个模块</string>
+    <string name="tools_ota_guard_merge_warn_title">快照尚未合并完成</string>
+    <string name="tools_ota_guard_merge_warn_msg">当前更新快照状态为“%1$s”，仍建议等待合并完成后再恢复高风险模块。是否仍要继续？</string>
+    <string name="tools_clean_dry_run">预览模式</string>
+    <string name="tools_clean_apply">执行模式</string>
+    <string name="tools_clean_dry_run_desc">仅扫描并输出预计清理项，不删除任何文件</string>
+    <string name="tools_clean_apply_desc">按白名单清理缓存并跳过锁定占位项</string>
+    <string name="tools_clean_start_preview">开始预览</string>
+    <string name="tools_clean_start_apply">开始清理</string>
+    <string name="tools_clean_terminal_preview">缓存清理预览</string>
+    <string name="tools_clean_terminal_apply">系统缓存清理</string>
+    <string name="tools_clean_summary_title">上次统计</string>
+    <string name="tools_clean_freed">释放空间</string>
+    <string name="tools_clean_dirs">处理目录</string>
+    <string name="tools_clean_items">清理条目</string>
+    <string name="tools_clean_old">过期文件</string>
+    <string name="tools_clean_locked">跳过锁定</string>
+    <string name="tools_clean_failed">异常次数</string>
+    <string name="tools_clean_apply_confirm_title">确认执行清理</string>
+    <string name="tools_clean_apply_confirm_msg">将修剪应用缓存、多用户 cache 与超过 7/14 天的系统旧日志。用户相册、下载、媒体及锁定占位项均受保护。</string>
+
+    <!-- 终端面板 -->
+    <string name="terminal_running">执行中…</string>
+    <string name="terminal_done_ok">已完成</string>
+    <string name="terminal_done_err">异常退出 (%1$d)</string>
+    <string name="terminal_cancelled">已中止</string>
+    <string name="terminal_jump_bottom">回到底部</string>
+    <string name="terminal_expand_full">全屏</string>
+    <string name="terminal_collapse_half">半屏</string>
+    <string name="terminal_waiting">等待输出…</string>
+
+    <!-- 设置与关于页 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_behavior">行为偏好</string>
+    <string name="settings_default_dry_run">默认缓存预览模式</string>
+    <string name="settings_default_dry_run_desc">工具箱清理开关初始停留于预览态</string>
+    <string name="settings_terminal_font">终端字号</string>
+    <string name="settings_section_appearance">外观</string>
+    <string name="settings_theme_mode">深浅色</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_lang_system">跟随系统</string>
+    <string name="settings_lang_zh">简体中文</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_dynamic_color">动态取色</string>
+    <string name="settings_dynamic_color_desc">随壁纸自动生成配色（Android 12+）</string>
+    <string name="settings_palette">主题色盘</string>
+    <string name="settings_about_entry">关于核匣</string>
+
+    <string name="about_title">关于</string>
+    <string name="about_license">开源协议 · GPL-3.0</string>
+    <string name="about_github_title">项目主页（GitHub）</string>
+    <string name="about_github_sub">LntanoMinecraft/CoreDeck</string>
+    <string name="about_coolapk_title">开发者酷安</string>
+    <string name="about_coolapk_sub">Lntano</string>
+</resources>

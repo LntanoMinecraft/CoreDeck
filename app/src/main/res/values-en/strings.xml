@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App identity -->
+    <string name="app_name">CoreDeck</string>
+    <string name="app_tagline">Local system &amp; module utility</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_overview">Overview</string>
+    <string name="nav_addons">Modules</string>
+    <string name="nav_access">Access</string>
+    <string name="nav_tools">Tools</string>
+
+    <!-- Common actions -->
+    <string name="action_refresh">Refresh</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_close">Close</string>
+    <string name="action_back">Back</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_clear_selection">Clear</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_add">Add</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_export">Export</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_expand">Expand</string>
+    <string name="action_collapse">Collapse</string>
+    <string name="action_reboot_now">Reboot now</string>
+    <string name="copied_tip">Copied to clipboard</string>
+    <string name="exported_tip">Log exported</string>
+    <string name="export_failed_tip">Export failed</string>
+    <string name="loading">Loading…</string>
+    <string name="search_hint">Search name or package</string>
+    <string name="empty_list">Nothing here</string>
+    <string name="status_unknown">Unknown</string>
+    <string name="status_none">Unavailable</string>
+
+    <!-- Overview -->
+    <string name="overview_title">Overview</string>
+    <string name="overview_env_card">Environment</string>
+    <string name="overview_backend">Backend</string>
+    <string name="overview_version">Version</string>
+    <string name="overview_slot">Active slot</string>
+    <string name="overview_selinux">SELinux</string>
+    <string name="overview_user">Current user</string>
+    <string name="overview_priv_ok">Granted</string>
+    <string name="overview_priv_denied">Denied</string>
+    <string name="overview_priv_missing">Missing</string>
+    <string name="overview_priv_guide">Grant elevated execution access to this app in your manager first, then tap Refresh.</string>
+    <string name="overview_policy_card">Policy linkage</string>
+    <string name="overview_policy_desc">Switch isolation list enforcement mode immediately.</string>
+    <string name="overview_policy_default">Default</string>
+    <string name="overview_policy_whitelist">Whitelist</string>
+    <string name="overview_policy_updated">Policy updated</string>
+    <string name="overview_policy_failed">Policy update failed</string>
+    <string name="overview_snapshot_card">Update snapshot</string>
+    <string name="overview_snapshot_initiated">Initiated</string>
+    <string name="overview_snapshot_merging">Merging</string>
+    <string name="overview_snapshot_completed">Completed</string>
+    <string name="overview_snapshot_failed">Failed</string>
+    <string name="overview_snapshot_needs_reboot">Reboot needed</string>
+    <string name="overview_snapshot_file">Log file</string>
+    <string name="overview_power_section">Power</string>
+    <string name="overview_reboot_system">System</string>
+    <string name="overview_reboot_bootloader">Bootloader</string>
+    <string name="overview_reboot_recovery">Recovery</string>
+    <string name="overview_reboot_confirm_title">Confirm reboot</string>
+    <string name="overview_reboot_confirm_msg">Proceed with rebooting to %1$s?</string>
+
+    <!-- Modules -->
+    <string name="addons_title">Modules</string>
+    <string name="addons_install_local">Install local zip</string>
+    <string name="addons_install_unsupported">Local zip installation is not available on the current backend.</string>
+    <string name="addons_install_terminal_title">Install local module</string>
+    <string name="addons_action_terminal_title">Action · %1$s</string>
+    <string name="addons_copy_cache_failed">Failed to read selected archive</string>
+    <string name="addons_status_active">Active</string>
+    <string name="addons_status_disabled">Disabled</string>
+    <string name="addons_status_remove">Pending removal</string>
+    <string name="addons_status_update">Updating</string>
+    <string name="addons_run_action">Run action</string>
+    <string name="addons_mark_remove">Remove</string>
+    <string name="addons_undo_remove">Undo remove</string>
+    <string name="addons_empty">No modules installed</string>
+    <string name="addons_reboot_hint">Changes apply after reboot</string>
+    <string name="addons_count_fmt">%1$d total</string>
+
+    <!-- Access -->
+    <string name="access_title">Access</string>
+    <string name="access_tab_policy">Policies</string>
+    <string name="access_tab_exclusion">Exclusions</string>
+    <string name="access_unsupported_title">Not supported here</string>
+    <string name="access_unsupported_desc">This tab requires a backend with local policy store and exclusion list support.</string>
+    <string name="access_filter_granted">Granted</string>
+    <string name="access_filter_user">User apps</string>
+    <string name="access_filter_all">All</string>
+    <string name="access_sort_recent">Recent</string>
+    <string name="access_sort_name">Name</string>
+    <string name="access_shell_label">ADB Shell</string>
+    <string name="access_unknown_app">Unknown or removed</string>
+    <string name="access_uid_fmt">UID %1$d</string>
+    <string name="access_policy_granted">Policy granted</string>
+    <string name="access_policy_revoked">Policy revoked</string>
+    <string name="access_policy_failed">Policy update failed</string>
+    <string name="access_exclusion_master">Enable exclusion list</string>
+    <string name="access_exclusion_master_desc">Isolate system overlays per process</string>
+    <string name="access_exclusion_add">Add apps</string>
+    <string name="access_exclusion_proc_count">%1$d processes</string>
+    <string name="access_exclusion_main_proc">Main process</string>
+    <string name="access_exclusion_remove_pkg">Remove all</string>
+    <string name="access_exclusion_batch_remove">Remove (%1$d)</string>
+    <string name="access_exclusion_empty">Exclusion list is empty</string>
+    <string name="access_picker_title">Add to exclusion list</string>
+    <string name="access_picker_scope_user">User apps</string>
+    <string name="access_picker_scope_all">All apps</string>
+    <string name="access_picker_mode_main">Main process only</string>
+    <string name="access_picker_mode_running">Main + running subprocesses</string>
+    <string name="access_picker_confirm">Add (%1$d)</string>
+    <string name="access_exclusion_updated">Exclusion list updated</string>
+
+    <!-- Tools -->
+    <string name="tools_title">Tools</string>
+    <string name="tools_section_slot">Slots &amp; images</string>
+    <string name="tools_section_clean">Safe cache cleanup</string>
+    <string name="tools_slot_inactive">Install to inactive slot</string>
+    <string name="tools_slot_inactive_desc">Use after OTA reaches 100%% and before rebooting</string>
+    <string name="tools_slot_current">Direct install to current slot</string>
+    <string name="tools_slot_current_desc">Back up, rebuild, and flash current slot</string>
+    <string name="tools_slot_local_img">Process local .img file</string>
+    <string name="tools_slot_local_img_desc">Pick via system picker, export to Download</string>
+    <string name="tools_slot_restore">Restore stock image</string>
+    <string name="tools_slot_restore_desc">Revert current slot before incremental OTA</string>
+    <string name="tools_slot_unavailable">Image tooling unavailable on this backend.</string>
+    <string name="tools_slot_inactive_warn_title">Write to inactive slot?</string>
+    <string name="tools_slot_inactive_warn_msg">Use only after OTA shows Reboot and before restarting. If already booted into the new system, use Direct install instead. Target stock image will be backed up to Download.</string>
+    <string name="tools_slot_current_warn_title">Write to active slot?</string>
+    <string name="tools_slot_current_warn_msg">Modifying the active boot partition carries risk. A backup will be saved to Download and verified in an isolated directory.</string>
+    <string name="tools_slot_restore_warn_title">Restore stock image?</string>
+    <string name="tools_slot_restore_warn_msg">Do NOT reboot immediately after restoring. Finish the OTA update first, then run Install to inactive slot.</string>
+    <string name="tools_terminal_slot_inactive">Inactive slot update</string>
+    <string name="tools_terminal_slot_current">Current slot update</string>
+    <string name="tools_terminal_slot_local">Local image process</string>
+    <string name="tools_terminal_slot_restore">Stock image restore</string>
+    <string name="tools_ota_guard_title">OTA guard list</string>
+    <string name="tools_ota_guard_desc">Temporarily disable risky modules before OTA reboot</string>
+    <string name="tools_ota_guard_selected_fmt">%1$d selected</string>
+    <string name="tools_ota_guard_suspended_fmt">%1$d suspended</string>
+    <string name="tools_ota_guard_disable">Suspend</string>
+    <string name="tools_ota_guard_restore">Restore</string>
+    <string name="tools_ota_guard_pick_title">Select guard modules</string>
+    <string name="tools_ota_guard_done_disable">Suspended %1$d modules</string>
+    <string name="tools_ota_guard_done_restore">Restored %1$d modules</string>
+    <string name="tools_ota_guard_merge_warn_title">Snapshot merge incomplete</string>
+    <string name="tools_ota_guard_merge_warn_msg">Snapshot state is “%1$s”. Waiting for merge completion is safer. Continue anyway?</string>
+    <string name="tools_clean_dry_run">Dry-Run</string>
+    <string name="tools_clean_apply">Apply</string>
+    <string name="tools_clean_dry_run_desc">Preview items without deleting any files</string>
+    <string name="tools_clean_apply_desc">Clean allowed cache paths and skip locked flags</string>
+    <string name="tools_clean_start_preview">Run preview</string>
+    <string name="tools_clean_start_apply">Start cleanup</string>
+    <string name="tools_clean_terminal_preview">Cache cleanup preview</string>
+    <string name="tools_clean_terminal_apply">System cache cleanup</string>
+    <string name="tools_clean_summary_title">Last summary</string>
+    <string name="tools_clean_freed">Freed</string>
+    <string name="tools_clean_dirs">Directories</string>
+    <string name="tools_clean_items">Cache items</string>
+    <string name="tools_clean_old">Old files</string>
+    <string name="tools_clean_locked">Locked skipped</string>
+    <string name="tools_clean_failed">Errors</string>
+    <string name="tools_clean_apply_confirm_title">Run actual cleanup?</string>
+    <string name="tools_clean_apply_confirm_msg">Trims package caches, multi-user cache dirs, and stale system logs older than 7/14 days. User media, downloads, and locked placeholders are protected.</string>
+
+    <!-- Terminal -->
+    <string name="terminal_running">Running…</string>
+    <string name="terminal_done_ok">Completed</string>
+    <string name="terminal_done_err">Failed (%1$d)</string>
+    <string name="terminal_cancelled">Cancelled</string>
+    <string name="terminal_jump_bottom">Jump to end</string>
+    <string name="terminal_expand_full">Expand</string>
+    <string name="terminal_collapse_half">Compact</string>
+    <string name="terminal_waiting">Waiting for output…</string>
+
+    <!-- Settings & About -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_behavior">Behavior</string>
+    <string name="settings_default_dry_run">Default to preview mode</string>
+    <string name="settings_default_dry_run_desc">Start cache cleanup in Dry-Run mode</string>
+    <string name="settings_terminal_font">Terminal text size</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_mode">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_lang_zh">简体中文</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_dynamic_color">Dynamic color</string>
+    <string name="settings_dynamic_color_desc">Match wallpaper colors (Android 12+)</string>
+    <string name="settings_palette">Color palette</string>
+    <string name="settings_about_entry">About CoreDeck</string>
+
+    <string name="about_title">About</string>
+    <string name="about_license">License · GPL-3.0</string>
+    <string name="about_github_title">Project (GitHub)</string>
+    <string name="about_github_sub">LntanoMinecraft/CoreDeck</string>
+    <string name="about_coolapk_title">Developer (Coolapk)</string>
+    <string name="about_coolapk_sub">Lntano</string>
+</resources>

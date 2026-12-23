@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 后层卡匣：圆角矩形，位于 46dp 安全区 (31..77) 内 -->
+    <path
+        android:pathData="M43,31 L65,31 A10,10 0 0,1 75,41 L75,57 A10,10 0 0,1 65,67 L43,67 A10,10 0 0,1 33,57 L33,41 A10,10 0 0,1 43,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="33"
+                android:startY="31"
+                android:endX="75"
+                android:endY="67">
+                <item android:offset="0" android:color="#4285F4" />
+                <item android:offset="1" android:color="#7C5CFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 前层叠片：青蓝柔光微透明交叠 -->
+    <path
+        android:fillAlpha="0.92"
+        android:pathData="M41,44 L67,44 A10,10 0 0,1 77,54 L77,67 A10,10 0 0,1 67,77 L41,77 A10,10 0 0,1 31,67 L31,54 A10,10 0 0,1 41,44 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="31"
+                android:startY="44"
+                android:endX="77"
+                android:endY="77">
+                <item android:offset="0" android:color="#4DABF7" />
+                <item android:offset="1" android:color="#4285F4" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 中心核印：纯白圆角胶囊孔位 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.96"
+        android:pathData="M48,57.5 L60,57.5 A3.5,3.5 0 0,1 63.5,61 A3.5,3.5 0 0,1 60,64.5 L48,64.5 A3.5,3.5 0 0,1 44.5,61 A3.5,3.5 0 0,1 48,57.5 Z" />
+</vector>
