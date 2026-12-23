@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * UI 纯逻辑单元测试：覆盖关于页元数据、预测性返回几何模型及渐进式模糊衰减曲线。
+ * UI 纯逻辑单元测试：覆盖关于页元数据、预测性返回几何模型及渐进式模糊金字塔区间。
  */
 class UiLogicTest {
 
@@ -21,27 +21,59 @@ class UiLogicTest {
     }
 
     @Test
-    fun predictiveBackMath_computesExpectedTransforms() {
-        val rest = PredictiveBackMath.compute(progress = 0f, commitProgress = 0f, swipeEdge = PredictiveBackMath.EDGE_LEFT, widthPx = 1000f)
+    fun predictiveBackMath_computesStrongerTransformsAndScrim() {
+        val rest = PredictiveBackMath.compute(
+            progress = 0f,
+            commitProgress = 0f,
+            swipeEdge = PredictiveBackMath.EDGE_LEFT,
+            widthPx = 1000f,
+            maxDragOffsetPx = 32f
+        )
         assertEquals(1f, rest.frontScale, 0.0001f)
         assertEquals(0f, rest.frontTranslationX, 0.0001f)
         assertEquals(0f, rest.frontCornerDp, 0.0001f)
         assertEquals(1f, rest.frontAlpha, 0.0001f)
-        assertEquals(0.95f, rest.backScale, 0.0001f)
-        assertEquals(0.24f, rest.scrimAlpha, 0.0001f)
+        assertEquals(0.94f, rest.backScale, 0.0001f)
+        assertEquals(0.38f, rest.scrimAlpha, 0.0001f)
+        assertEquals(0f, rest.frontLiftAlpha, 0.0001f)
 
-        val midLeft = PredictiveBackMath.compute(progress = 0.5f, commitProgress = 0f, swipeEdge = PredictiveBackMath.EDGE_LEFT, widthPx = 1000f)
-        assertEquals(0.95f, midLeft.frontScale, 0.0001f)
-        assertEquals(40f, midLeft.frontTranslationX, 0.0001f)
-        assertEquals(14f, midLeft.frontCornerDp, 0.0001f)
-        assertEquals(0.975f, midLeft.backScale, 0.0001f)
-        assertEquals(0.12f, midLeft.scrimAlpha, 0.0001f)
+        val fullDrag = PredictiveBackMath.compute(
+            progress = 1f,
+            commitProgress = 0f,
+            swipeEdge = PredictiveBackMath.EDGE_LEFT,
+            widthPx = 1000f,
+            maxDragOffsetPx = 32f
+        )
+        assertEquals(0.86f, fullDrag.frontScale, 0.0001f)
+        assertEquals(32f, fullDrag.frontTranslationX, 0.0001f)
+        assertEquals(28f, fullDrag.frontCornerDp, 0.0001f)
+        assertEquals(1f, fullDrag.frontAlpha, 0.0001f)
+        assertEquals(1f, fullDrag.backScale, 0.0001f)
+        assertEquals(0f, fullDrag.scrimAlpha, 0.0001f)
+        assertEquals(0.06f, fullDrag.frontLiftAlpha, 0.0001f)
 
-        val midRight = PredictiveBackMath.compute(progress = 0.5f, commitProgress = 0f, swipeEdge = PredictiveBackMath.EDGE_RIGHT, widthPx = 1000f)
-        assertEquals(-40f, midRight.frontTranslationX, 0.0001f)
+        val midRight = PredictiveBackMath.compute(
+            progress = 0.5f,
+            commitProgress = 0f,
+            swipeEdge = PredictiveBackMath.EDGE_RIGHT,
+            widthPx = 1000f,
+            maxDragOffsetPx = 32f
+        )
+        // easeOut(0.5) = 0.75
+        assertEquals(0.895f, midRight.frontScale, 0.0001f)
+        assertEquals(-24f, midRight.frontTranslationX, 0.0001f)
+        assertEquals(21f, midRight.frontCornerDp, 0.0001f)
+        assertEquals(0.985f, midRight.backScale, 0.0001f)
+        assertEquals(0.095f, midRight.scrimAlpha, 0.0001f)
 
-        val committed = PredictiveBackMath.compute(progress = 0.4f, commitProgress = 1f, swipeEdge = PredictiveBackMath.EDGE_LEFT, widthPx = 1000f)
-        assertEquals(0.90f, committed.frontScale, 0.0001f)
+        val committed = PredictiveBackMath.compute(
+            progress = 0.4f,
+            commitProgress = 1f,
+            swipeEdge = PredictiveBackMath.EDGE_LEFT,
+            widthPx = 1000f,
+            maxDragOffsetPx = 32f
+        )
+        assertEquals(0.86f, committed.frontScale, 0.0001f)
         assertEquals(28f, committed.frontCornerDp, 0.0001f)
         assertEquals(0f, committed.frontAlpha, 0.0001f)
         assertEquals(1f, committed.backScale, 0.0001f)
@@ -50,10 +82,17 @@ class UiLogicTest {
 
     @Test
     fun predictiveBackMath_clampsOutOfRangeInputs() {
-        val clamped = PredictiveBackMath.compute(progress = 2.5f, commitProgress = -1f, swipeEdge = PredictiveBackMath.EDGE_LEFT, widthPx = 1000f)
-        assertEquals(0.90f, clamped.frontScale, 0.0001f)
+        val clamped = PredictiveBackMath.compute(
+            progress = 2.5f,
+            commitProgress = -1f,
+            swipeEdge = PredictiveBackMath.EDGE_LEFT,
+            widthPx = 1000f,
+            maxDragOffsetPx = 32f
+        )
+        assertEquals(0.86f, clamped.frontScale, 0.0001f)
         assertEquals(28f, clamped.frontCornerDp, 0.0001f)
         assertEquals(1f, clamped.frontAlpha, 0.0001f)
+        assertEquals(32f, clamped.frontTranslationX, 0.0001f)
     }
 
     @Test
@@ -68,5 +107,20 @@ class UiLogicTest {
         assertEquals(0.5f, mid, 0.0001f)
         assertTrue(ProgressiveBlurMath.intensity(40f, 200f) > mid)
         assertTrue(ProgressiveBlurMath.intensity(160f, 200f) < mid)
+    }
+
+    @Test
+    fun progressiveBlurMath_computeBandsCoversStatusBarAndOrdersMonotonically() {
+        val bands = ProgressiveBlurMath.computeBands(statusBarPx = 110f, topBarPx = 280f, extendPx = 48f)
+        assertEquals(328f, bands.totalHeightPx, 0.0001f)
+        // strong 层从 y=0 起必须完整覆盖状态栏保持满强度
+        assertTrue(bands.strong.solidEndPx >= 110f)
+        assertTrue(bands.strong.fadeEndPx > bands.strong.solidEndPx)
+        assertTrue(bands.mid.fadeEndPx > bands.mid.solidEndPx)
+        assertTrue(bands.soft.fadeEndPx > bands.soft.solidEndPx)
+        // 三层羽化终点单调递增并收敛至 totalHeightPx
+        assertTrue(bands.strong.fadeEndPx < bands.mid.fadeEndPx)
+        assertTrue(bands.mid.fadeEndPx < bands.soft.fadeEndPx)
+        assertEquals(bands.totalHeightPx, bands.soft.fadeEndPx, 0.0001f)
     }
 }
