@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,6 +79,7 @@ fun AddonsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var addons by remember { mutableStateOf<List<AddonItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
 
@@ -121,6 +123,7 @@ fun AddonsScreen(
     }
 
     ProgressiveBlurScaffold(
+        listState = listState,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
@@ -168,6 +171,7 @@ fun AddonsScreen(
         }
     ) { topContentPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
@@ -180,7 +184,7 @@ fun AddonsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 顶部安装按钮
-            item {
+            item(key = "addons_install_btn", contentType = "install_button") {
                 Button(
                     onClick = {
                         if (env.backendKind != BackendKind.PRIMARY) {
@@ -206,7 +210,7 @@ fun AddonsScreen(
             }
 
             if (!loading && addons.isEmpty()) {
-                item {
+                item(key = "addons_empty", contentType = "empty_state") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -225,7 +229,11 @@ fun AddonsScreen(
                     }
                 }
             } else {
-                items(addons, key = { it.id }) { item ->
+                items(
+                    items = addons,
+                    key = { it.id },
+                    contentType = { "addon_card" }
+                ) { item ->
                     AddonCard(
                         item = item,
                         onToggleEnabled = { enabled ->

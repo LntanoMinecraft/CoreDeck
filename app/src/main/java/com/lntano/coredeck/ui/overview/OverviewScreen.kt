@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -73,10 +74,12 @@ fun OverviewScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var showPowerSheet by remember { mutableStateOf(false) }
     var pendingReboot by remember { mutableStateOf<RebootTarget?>(null) }
 
     ProgressiveBlurScaffold(
+        listState = listState,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
@@ -127,6 +130,7 @@ fun OverviewScreen(
         }
     ) { topContentPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
@@ -139,7 +143,7 @@ fun OverviewScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. 运行环境状态卡（直接展示运行时探测返回信息）
-            item {
+            item(key = "overview_env", contentType = "env_card") {
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -214,7 +218,7 @@ fun OverviewScreen(
 
             // 2. 条件显隐：策略联动卡
             if (env.privilegeGranted && env.linkageAvailable) {
-                item {
+                item(key = "overview_policy", contentType = "policy_card") {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -259,7 +263,7 @@ fun OverviewScreen(
 
             // 3. 条件显隐：系统更新快照状态卡
             if (env.privilegeGranted && env.snapshotAvailable && env.snapshotStatus != null) {
-                item {
+                item(key = "overview_snapshot", contentType = "snapshot_card") {
                     val snap = env.snapshotStatus
                     val (labelRes, pillBg, pillFg) = when (snap.phase) {
                         SnapshotPhase.COMPLETED -> Triple(

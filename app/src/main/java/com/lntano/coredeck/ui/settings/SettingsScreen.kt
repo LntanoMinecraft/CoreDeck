@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,6 +76,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
     fun applyLocale(lang: AppLanguage) {
         val tag = when (lang) {
@@ -98,6 +100,7 @@ fun SettingsScreen(
     }
 
     ProgressiveBlurScaffold(
+        listState = listState,
         topBar = {
             TopAppBar(
                 title = {
@@ -123,6 +126,7 @@ fun SettingsScreen(
         }
     ) { topContentPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
@@ -135,7 +139,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. 行为偏好
-            item {
+            item(key = "settings_behavior", contentType = "settings_card") {
                 SectionLabel(stringResource(R.string.settings_section_behavior))
                 Surface(
                     shape = RoundedCornerShape(24.dp),
@@ -195,7 +199,7 @@ fun SettingsScreen(
             }
 
             // 2. 外观
-            item {
+            item(key = "settings_appearance", contentType = "appearance_card") {
                 SectionLabel(stringResource(R.string.settings_section_appearance))
                 Surface(
                     shape = RoundedCornerShape(24.dp),
@@ -338,7 +342,7 @@ fun SettingsScreen(
             }
 
             // 3. 底部关于入口
-            item {
+            item(key = "settings_about", contentType = "about_entry") {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,

@@ -6,11 +6,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -156,56 +151,52 @@ private fun CoreDeckRoot(
                         }
 
                         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                            Crossfade(targetState = activeTab, label = "deck_tab") { tab ->
-                                tabStateHolder.SaveableStateProvider(tab.route) {
-                                    when (tab) {
-                                        DeckTab.OVERVIEW -> OverviewScreen(
-                                            env = env,
-                                            isLoading = envLoading,
-                                            overviewRepo = app.overviewRepo,
-                                            onRefresh = ::refreshEnv,
-                                            onOpenSettings = {
-                                                if (backStack.lastOrNull() != DeckRoute.Settings) {
-                                                    backStack = backStack + DeckRoute.Settings
-                                                }
+                            tabStateHolder.SaveableStateProvider(activeTab.route) {
+                                when (activeTab) {
+                                    DeckTab.OVERVIEW -> OverviewScreen(
+                                        env = env,
+                                        isLoading = envLoading,
+                                        overviewRepo = app.overviewRepo,
+                                        onRefresh = ::refreshEnv,
+                                        onOpenSettings = {
+                                            if (backStack.lastOrNull() != DeckRoute.Settings) {
+                                                backStack = backStack + DeckRoute.Settings
                                             }
-                                        )
+                                        }
+                                    )
 
-                                        DeckTab.ADDONS -> AddonsScreen(
-                                            env = env,
-                                            addonRepo = app.addonRepo,
-                                            terminal = app.terminalController
-                                        )
+                                    DeckTab.ADDONS -> AddonsScreen(
+                                        env = env,
+                                        addonRepo = app.addonRepo,
+                                        terminal = app.terminalController
+                                    )
 
-                                        DeckTab.ACCESS -> AccessScreen(
-                                            env = env,
-                                            accessRepo = app.accessRepo,
-                                            appMetaCache = app.appMetaCache
-                                        )
+                                    DeckTab.ACCESS -> AccessScreen(
+                                        env = env,
+                                        accessRepo = app.accessRepo,
+                                        appMetaCache = app.appMetaCache
+                                    )
 
-                                        DeckTab.TOOLS -> ToolsScreen(
-                                            env = env,
-                                            settings = settings,
-                                            preferences = app.preferences,
-                                            slotRepo = app.slotRepo,
-                                            addonRepo = app.addonRepo,
-                                            cleanerRepo = app.cleanerRepo,
-                                            terminal = app.terminalController
-                                        )
-                                    }
+                                    DeckTab.TOOLS -> ToolsScreen(
+                                        env = env,
+                                        settings = settings,
+                                        preferences = app.preferences,
+                                        slotRepo = app.slotRepo,
+                                        addonRepo = app.addonRepo,
+                                        cleanerRepo = app.cleanerRepo,
+                                        terminal = app.terminalController
+                                    )
                                 }
                             }
 
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = !isWideScreen,
-                                enter = slideInVertically { it } + fadeIn(),
-                                exit = slideOutVertically { it } + fadeOut(),
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                            ) {
-                                FloatingPillNavBar(
-                                    currentTab = activeTab,
-                                    onSelect = { activeTab = it }
-                                )
+                            // 悬浮底栏归属主页面宿主层，随底层页同步露出无二次闪烁
+                            if (!isWideScreen) {
+                                Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                                    FloatingPillNavBar(
+                                        currentTab = activeTab,
+                                        onSelect = { activeTab = it }
+                                    )
+                                }
                             }
                         }
                     }

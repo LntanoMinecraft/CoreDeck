@@ -1,5 +1,7 @@
 package com.lntano.coredeck.domain.model
 
+import androidx.compose.runtime.Immutable
+
 /** 底层实现类型 */
 enum class BackendKind {
     PRIMARY,
@@ -25,6 +27,7 @@ enum class SnapshotPhase {
     UNKNOWN
 }
 
+@Immutable
 data class SnapshotStatus(
     val phase: SnapshotPhase,
     val progressPercent: Int? = null,
@@ -32,6 +35,7 @@ data class SnapshotStatus(
 )
 
 /** 概览环境快照 */
+@Immutable
 data class EnvSnapshot(
     val privilegeGranted: Boolean = false,
     val backendKind: BackendKind = BackendKind.UNKNOWN,
@@ -54,6 +58,7 @@ enum class RebootTarget {
 }
 
 /** 模块条目 */
+@Immutable
 data class AddonItem(
     val id: String,
     val name: String,
@@ -67,6 +72,7 @@ data class AddonItem(
 )
 
 /** 通过底层 pm 解析出的已安装应用记录 */
+@Immutable
 data class InstalledPkg(
     val packageName: String,
     val uid: Int,
@@ -76,6 +82,7 @@ data class InstalledPkg(
 )
 
 /** 授权策略条目 */
+@Immutable
 data class PolicyItem(
     val uid: Int,
     val policy: Int,
@@ -90,6 +97,7 @@ data class PolicyItem(
 }
 
 /** 排除列表按包名聚合分组 */
+@Immutable
 data class ExclusionGroup(
     val packageName: String,
     val processes: List<String>
@@ -98,6 +106,7 @@ data class ExclusionGroup(
 }
 
 /** 缓存清理汇总统计 */
+@Immutable
 data class CleanSummary(
     val dryRun: Boolean,
     val beforeKb: Long,

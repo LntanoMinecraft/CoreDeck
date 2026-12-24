@@ -233,7 +233,11 @@ fun TerminalSheet(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        items(state.lines, key = { it.id }) { line ->
+                        items(
+                            items = state.lines,
+                            key = { it.id },
+                            contentType = { "terminal_line" }
+                        ) { line ->
                             val annotated = remember(line.raw, line.isStderr) {
                                 AnsiParser.parseLine(line.raw, line.isStderr)
                             }

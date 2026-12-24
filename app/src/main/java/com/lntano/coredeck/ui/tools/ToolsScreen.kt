@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -95,6 +96,7 @@ fun ToolsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
     var pendingSlotDialog by remember { mutableStateOf<SlotConfirmKind?>(null) }
     var showGuardPicker by remember { mutableStateOf(false) }
@@ -165,6 +167,7 @@ fun ToolsScreen(
     }
 
     ProgressiveBlurScaffold(
+        listState = listState,
         topBar = {
             TopAppBar(
                 title = {
@@ -182,6 +185,7 @@ fun ToolsScreen(
         }
     ) { topContentPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
@@ -194,7 +198,7 @@ fun ToolsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 分区 1：槽位与镜像维护
-            item {
+            item(key = "tools_slot_section", contentType = "slot_section") {
                 Text(
                     text = stringResource(R.string.tools_section_slot),
                     style = MaterialTheme.typography.labelLarge,
@@ -350,7 +354,7 @@ fun ToolsScreen(
             }
 
             // 分区 2：系统缓存安全清理
-            item {
+            item(key = "tools_clean_section", contentType = "clean_section") {
                 Text(
                     text = stringResource(R.string.tools_section_clean),
                     style = MaterialTheme.typography.labelLarge,
@@ -409,7 +413,7 @@ fun ToolsScreen(
 
             // 最近一次缓存清理统计卡
             lastCleanSummary?.let { summary ->
-                item {
+                item(key = "tools_clean_summary", contentType = "clean_summary") {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -694,7 +698,11 @@ private fun OtaGuardPickerSheet(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(addons, key = { it.id }) { mod ->
+                    items(
+                        items = addons,
+                        key = { it.id },
+                        contentType = { "guard_addon_row" }
+                    ) { mod ->
                         val isChecked = checked[mod.id] == true
                         Row(
                             modifier = Modifier

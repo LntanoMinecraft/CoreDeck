@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,6 +96,8 @@ fun AccessScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val policyListState = rememberLazyListState()
+    val exclusionListState = rememberLazyListState()
     var activeSegment by remember { mutableIntStateOf(0) } // 0 = 授权管理, 1 = 排除列表
 
     var loading by remember { mutableStateOf(false) }
@@ -129,7 +133,10 @@ fun AccessScreen(
         }
     }
 
+    val activeListState = if (activeSegment == 0) policyListState else exclusionListState
+
     ProgressiveBlurScaffold(
+        listState = activeListState,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
@@ -216,6 +223,7 @@ fun AccessScreen(
 
         if (activeSegment == 0) {
             PolicyPane(
+                listState = policyListState,
                 installedPkgs = installedPkgs,
                 policyRows = policyRows,
                 appMetaCache = appMetaCache,
@@ -236,6 +244,7 @@ fun AccessScreen(
             )
         } else {
             ExclusionPane(
+                listState = exclusionListState,
                 enabled = exclusionEnabled,
                 groups = exclusionGroups,
                 installedPkgs = installedPkgs,
@@ -279,6 +288,7 @@ fun AccessScreen(
 
 @Composable
 private fun PolicyPane(
+    listState: LazyListState,
     installedPkgs: List<InstalledPkg>,
     policyRows: List<PolicyItem>,
     appMetaCache: AppMetaCache,
@@ -320,7 +330,7 @@ private fun PolicyPane(
         }
         val q = query.trim().lowercase()
         val filtered = if (q.isEmpty()) base else base.filter {
-            val label = metaMap[it.packageName]?.label.orEmpty().lowercase()
+            val label = (metaMap[it.packageName] ?: appMetaCache.peek(it.packageName))?.label.orEmpty().lowercase()
             it.packageName.lowercase().contains(q) || label.contains(q) || it.uid.toString().contains(q)
         }
         if (sortRecent) {
@@ -329,11 +339,14 @@ private fun PolicyPane(
                     .thenBy { it.packageName.lowercase() }
             )
         } else {
-            filtered.sortedBy { (metaMap[it.packageName]?.label ?: it.packageName).lowercase() }
+            filtered.sortedBy {
+                ((metaMap[it.packageName] ?: appMetaCache.peek(it.packageName))?.label ?: it.packageName).lowercase()
+            }
         }
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
@@ -345,7 +358,7 @@ private fun PolicyPane(
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item(key = "policy_filters") {
+        item(key = "policy_filters", contentType = "filter_bar") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 DeckSearchField(
                     value = query,
@@ -431,7 +444,7 @@ private fun PolicyPane(
         }
 
         if (displayItems.isEmpty()) {
-            item {
+            item(key = "policy_empty", contentType = "empty_state") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -446,13 +459,17 @@ private fun PolicyPane(
                 }
             }
         } else {
-            items(displayItems, key = { "${it.uid}_${it.packageName}" }) { row ->
+            items(
+                items = displayItems,
+                key = { "${it.uid}_${it.packageName}" },
+                contentType = { "policy_row" }
+            ) { row ->
                 LaunchedEffect(row.packageName, row.apkPath) {
                     if (row.apkPath.isNotBlank() && row.packageName !in metaMap) {
                         metaMap[row.packageName] = appMetaCache.load(row.packageName, row.apkPath)
                     }
                 }
-                val meta = metaMap[row.packageName]
+                val meta = metaMap[row.packageName] ?: appMetaCache.peek(row.packageName)
                 val title = when {
                     row.isShell -> stringResource(R.string.access_shell_label)
                     row.isUnknown -> stringResource(R.string.access_unknown_app)
@@ -502,6 +519,7 @@ private fun PolicyPane(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExclusionPane(
+    listState: LazyListState,
     enabled: Boolean,
     groups: List<ExclusionGroup>,
     installedPkgs: List<InstalledPkg>,
@@ -521,6 +539,7 @@ private fun ExclusionPane(
     val selectedCount = selectedPkgs.count { it.value }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
@@ -533,7 +552,7 @@ private fun ExclusionPane(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 总开关卡片
-        item {
+        item(key = "exclusion_master", contentType = "exclusion_master") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -561,7 +580,7 @@ private fun ExclusionPane(
         }
 
         // 操作栏：添加 / 批量移除
-        item {
+        item(key = "exclusion_actions", contentType = "exclusion_actions") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -593,7 +612,7 @@ private fun ExclusionPane(
         }
 
         if (groups.isEmpty()) {
-            item {
+            item(key = "exclusion_empty", contentType = "empty_state") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -608,14 +627,18 @@ private fun ExclusionPane(
                 }
             }
         } else {
-            items(groups, key = { it.packageName }) { group ->
+            items(
+                items = groups,
+                key = { it.packageName },
+                contentType = { "exclusion_group" }
+            ) { group ->
                 val installed = pkgByName[group.packageName]
                 LaunchedEffect(group.packageName, installed?.apkPath) {
                     if (installed != null && group.packageName !in metaMap) {
                         metaMap[group.packageName] = appMetaCache.load(group.packageName, installed.apkPath)
                     }
                 }
-                val meta = metaMap[group.packageName]
+                val meta = metaMap[group.packageName] ?: appMetaCache.peek(group.packageName)
                 val title = meta?.label ?: group.packageName
                 val expanded = expandedSet[group.packageName] == true
                 val checked = selectedPkgs[group.packageName] == true
@@ -831,13 +854,17 @@ private fun ExclusionAddSheet(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(filtered, key = { it.packageName }) { pkg ->
+                items(
+                    items = filtered,
+                    key = { it.packageName },
+                    contentType = { "picker_pkg_row" }
+                ) { pkg ->
                     LaunchedEffect(pkg.packageName, pkg.apkPath) {
                         if (pkg.packageName !in metaMap) {
                             metaMap[pkg.packageName] = appMetaCache.load(pkg.packageName, pkg.apkPath)
                         }
                     }
-                    val meta = metaMap[pkg.packageName]
+                    val meta = metaMap[pkg.packageName] ?: appMetaCache.peek(pkg.packageName)
                     val label = meta?.label ?: pkg.packageName
                     val isChecked = checked[pkg.packageName] == true
                     Row(

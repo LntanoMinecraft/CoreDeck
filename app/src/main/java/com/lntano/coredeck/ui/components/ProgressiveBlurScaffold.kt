@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -25,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -34,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 
 /** 单个渐进模糊层的垂直满强度与羽化结束区间（像素，自屏幕物理顶端 y=0 起算） */
 data class BlurBand(
@@ -49,14 +54,47 @@ data class ProgressiveBlurBands(
     val strong: BlurBand
 )
 
+/** 缓存的模糊快照元数据（非 Compose State，避免 draw 阶段触发重组） */
+private class BlurSnapshotFlag {
+    var ready: Boolean = false
+    var lastWidth: Int = -1
+    var lastMaskHeight: Int = -1
+}
+
 /**
  * 渐进式模糊纯数学模型（便于 JVM 单元测试）。
  */
 object ProgressiveBlurMath {
+    const val DOWNSAMPLE_SCALE = 0.5f
+
     fun intensity(yPx: Float, heightPx: Float): Float {
         if (heightPx <= 0f) return 0f
         val t = (1f - yPx / heightPx).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)
+    }
+
+    /**
+     * 计算严格裁剪后的模糊采样窄带高度（topBarHeight + 安全边距，绝不录制整屏）。
+     */
+    fun captureHeightPx(baseBarPx: Float, safeMarginPx: Float, maxHeightPx: Float): Float {
+        if (maxHeightPx <= 0f) return 0f
+        return (baseBarPx.coerceAtLeast(0f) + safeMarginPx.coerceAtLeast(0f))
+            .coerceAtMost(maxHeightPx)
+            .coerceAtLeast(0f)
+    }
+
+    /**
+     * 计算 0.5x 双线性降采样尺寸，至少 1x1。
+     */
+    fun computeDownsampledSize(
+        widthPx: Float,
+        heightPx: Float,
+        scale: Float = DOWNSAMPLE_SCALE
+    ): Pair<Int, Int> {
+        val safeScale = scale.coerceIn(0.1f, 1f)
+        val w = ceil((widthPx.coerceAtLeast(1f) * safeScale).toDouble()).toInt().coerceAtLeast(1)
+        val h = ceil((heightPx.coerceAtLeast(1f) * safeScale).toDouble()).toInt().coerceAtLeast(1)
+        return w to h
     }
 
     /**
@@ -90,54 +128,88 @@ object ProgressiveBlurMath {
 }
 
 /**
- * 顶部渐进式毛玻璃布局容器（零外部依赖）：
- * - 可滚动内容铺满全屏，穿透状态栏与顶栏下方；
- * - 模糊与渐变遮罩严格从屏幕物理顶端 y=0 开始，严禁对模糊层施加 statusBarsPadding()；
- * - API 31+：三层独立硬件 RenderEffect 高斯模糊金字塔（6dp / 14dp / 22dp + TileMode.CLAMP + 独立离屏 DstIn 蒙版）；
- * - API 29–30：平滑半透明渐变遮罩降级。
+ * 顶部渐进式毛玻璃布局容器（120Hz 高性能、零外部依赖）：
+ * - 模糊采样域严格裁剪至 topBarHeight + 28dp 安全边距窄带，禁止全屏模糊；
+ * - 源图层按 0.5x 双线性降采样后运行三层硬件 RenderEffect 高斯金字塔（等效 6/14/22dp），填充率降至 1/4；
+ * - 所有 Brush / RenderEffect / Bands 均按尺寸与主题 remember 缓存，drawWithContent 零对象分配；
+ * - listState 处于最顶部且无内容穿透时自动短路跳过模糊 Pass；
+ * - 预测性返回动画期间（LocalBackTransitionActive）冻结重算，直接复用缓存模糊快照。
  */
 @Composable
 fun ProgressiveBlurScaffold(
     modifier: Modifier = Modifier,
+    listState: LazyListState? = null,
     topBar: @Composable () -> Unit,
     content: @Composable (topContentPadding: Dp) -> Unit
 ) {
     val density = LocalDensity.current
     val surfaceColor = MaterialTheme.colorScheme.background
+    val isBackTransitionActive = LocalBackTransitionActive.current
+
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val statusBarPx = with(density) { statusBarTop.toPx() }
     val defaultTopBarHeight = statusBarTop + 64.dp
     val minTopBarPx = with(density) { defaultTopBarHeight.toPx() }
 
     var measuredBarPx by remember { mutableIntStateOf(0) }
+    val baseBarPx = maxOf(measuredBarPx.toFloat(), minTopBarPx)
     val topContentPadding = if (measuredBarPx > 0) {
         with(density) { measuredBarPx.toDp() }
     } else {
         defaultTopBarHeight
     }
 
+    // 列表静止在最顶部且无内容穿透顶栏时短路跳过 GPU 模糊 Pass
+    val isScrolledUnderBar by remember(listState) {
+        derivedStateOf {
+            listState == null ||
+                listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset > 0
+        }
+    }
+
     val blurExtendPx = with(density) { 16.dp.toPx() }
-    val softRadiusPx = with(density) { 6.dp.toPx() }
-    val midRadiusPx = with(density) { 14.dp.toPx() }
-    val strongRadiusPx = with(density) { 22.dp.toPx() }
+    val safeMarginPx = with(density) { 28.dp.toPx() }
+    // 0.5x 降采样空间半径（折算回屏幕空间等效 6dp / 14dp / 22dp）
+    val softHalfRadiusPx = with(density) { 3.dp.toPx() }
+    val midHalfRadiusPx = with(density) { 7.dp.toPx() }
+    val strongHalfRadiusPx = with(density) { 11.dp.toPx() }
 
-    val contentLayer = rememberGraphicsLayer()
-    val softBlurLayer = rememberGraphicsLayer()
-    val softMaskLayer = rememberGraphicsLayer()
-    val midBlurLayer = rememberGraphicsLayer()
-    val midMaskLayer = rememberGraphicsLayer()
-    val strongBlurLayer = rememberGraphicsLayer()
-    val strongMaskLayer = rememberGraphicsLayer()
+    val bands = remember(statusBarPx, baseBarPx, blurExtendPx) {
+        ProgressiveBlurMath.computeBands(
+            statusBarPx = statusBarPx,
+            topBarPx = baseBarPx,
+            extendPx = blurExtendPx
+        )
+    }
+    val blurHeightPx = bands.totalHeightPx
+    val halfMaskHeightPx = (blurHeightPx * ProgressiveBlurMath.DOWNSAMPLE_SCALE).coerceAtLeast(1f)
 
-    // 每层独立持有 RenderEffect 缓存，避免同帧复用同一个 GraphicsLayer 导致 RenderThread 回放丢失前层
-    val blurEffects = remember(softRadiusPx, midRadiusPx, strongRadiusPx) {
+    // 预缓存全部渐变 Brush，确保 drawWithContent 零每帧对象分配
+    val softMaskBrush = remember(bands, halfMaskHeightPx) {
+        buildMaskBrush(bands.soft, blurHeightPx, halfMaskHeightPx)
+    }
+    val midMaskBrush = remember(bands, halfMaskHeightPx) {
+        buildMaskBrush(bands.mid, blurHeightPx, halfMaskHeightPx)
+    }
+    val strongMaskBrush = remember(bands, halfMaskHeightPx) {
+        buildMaskBrush(bands.strong, blurHeightPx, halfMaskHeightPx)
+    }
+    val tintBrush = remember(surfaceColor, statusBarPx, baseBarPx, blurHeightPx) {
+        buildTintBrush(surfaceColor, statusBarPx, baseBarPx, blurHeightPx, softFallback = false)
+    }
+    val fallbackTintBrush = remember(surfaceColor, statusBarPx, baseBarPx, blurHeightPx) {
+        buildTintBrush(surfaceColor, statusBarPx, baseBarPx, blurHeightPx, softFallback = true)
+    }
+
+    val blurEffects = remember(softHalfRadiusPx, midHalfRadiusPx, strongHalfRadiusPx) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             Triple(
-                RenderEffect.createBlurEffect(softRadiusPx, softRadiusPx, Shader.TileMode.CLAMP)
+                RenderEffect.createBlurEffect(softHalfRadiusPx, softHalfRadiusPx, Shader.TileMode.CLAMP)
                     .asComposeRenderEffect(),
-                RenderEffect.createBlurEffect(midRadiusPx, midRadiusPx, Shader.TileMode.CLAMP)
+                RenderEffect.createBlurEffect(midHalfRadiusPx, midHalfRadiusPx, Shader.TileMode.CLAMP)
                     .asComposeRenderEffect(),
-                RenderEffect.createBlurEffect(strongRadiusPx, strongRadiusPx, Shader.TileMode.CLAMP)
+                RenderEffect.createBlurEffect(strongHalfRadiusPx, strongHalfRadiusPx, Shader.TileMode.CLAMP)
                     .asComposeRenderEffect()
             )
         } else {
@@ -145,84 +217,115 @@ fun ProgressiveBlurScaffold(
         }
     }
 
+    val stripLayer = rememberGraphicsLayer()
+    val softBlurLayer = rememberGraphicsLayer()
+    val softMaskLayer = rememberGraphicsLayer()
+    val midBlurLayer = rememberGraphicsLayer()
+    val midMaskLayer = rememberGraphicsLayer()
+    val strongBlurLayer = rememberGraphicsLayer()
+    val strongMaskLayer = rememberGraphicsLayer()
+    val snapshotFlag = remember { BlurSnapshotFlag() }
+
     Box(modifier = modifier.fillMaxSize()) {
-        // 底层滚动内容 + 物理顶端 y=0 起算的同帧渐进式模糊层（绝不加 statusBarsPadding）
+        // 底层滚动内容 + 窄带 0.5x 降采样渐进式模糊层（物理顶端 y=0 起算，绝不加 statusBarsPadding）
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
-                    contentLayer.record {
-                        // 先铺不透明底色，确保卡片间隙与顶缘 alpha=1，防止模糊透出清晰底层像素
-                        drawRect(color = surfaceColor)
-                        this@drawWithContent.drawContent()
+                    // 主画布直接绘制内容，不再创建全屏离屏 FBO
+                    this@drawWithContent.drawContent()
+
+                    if (!isScrolledUnderBar) {
+                        snapshotFlag.ready = false
+                        return@drawWithContent
                     }
-                    drawLayer(contentLayer)
 
-                    val baseBarPx = maxOf(measuredBarPx.toFloat(), minTopBarPx)
-                    val bands = ProgressiveBlurMath.computeBands(
-                        statusBarPx = statusBarPx,
-                        topBarPx = baseBarPx,
-                        extendPx = blurExtendPx
+                    val activeBlurHeight = blurHeightPx.coerceAtMost(size.height)
+                    if (size.width <= 1f || activeBlurHeight <= 1f) {
+                        return@drawWithContent
+                    }
+
+                    if (blurEffects == null) {
+                        drawRect(brush = fallbackTintBrush, size = Size(size.width, activeBlurHeight))
+                        return@drawWithContent
+                    }
+
+                    val captureHeight = ProgressiveBlurMath.captureHeightPx(
+                        baseBarPx = baseBarPx,
+                        safeMarginPx = safeMarginPx,
+                        maxHeightPx = size.height
                     )
-                    val blurHeightPx = bands.totalHeightPx.coerceAtMost(size.height)
-                    if (size.width > 1f && blurHeightPx > 1f) {
-                        if (blurEffects != null) {
-                            val captureHeight = (blurHeightPx + strongRadiusPx)
-                                .coerceAtMost(size.height)
-                                .toInt()
-                                .coerceAtLeast(1)
-                            val maskHeight = blurHeightPx.toInt().coerceAtLeast(1)
-                            val widthInt = size.width.toInt().coerceAtLeast(1)
-                            val captureSize = IntSize(widthInt, captureHeight)
-                            val maskSize = IntSize(widthInt, maskHeight)
+                    val (halfW, halfCaptureH) = ProgressiveBlurMath.computeDownsampledSize(
+                        widthPx = size.width,
+                        heightPx = captureHeight
+                    )
+                    val (_, halfMaskH) = ProgressiveBlurMath.computeDownsampledSize(
+                        widthPx = size.width,
+                        heightPx = activeBlurHeight
+                    )
+                    val captureSize = IntSize(halfW, halfCaptureH)
+                    val maskSize = IntSize(halfW, halfMaskH)
 
-                            drawBlurBand(
-                                contentLayer = contentLayer,
-                                blurLayer = softBlurLayer,
-                                maskLayer = softMaskLayer,
-                                effect = blurEffects.first,
-                                band = bands.soft,
-                                blurHeightPx = blurHeightPx,
-                                captureSize = captureSize,
-                                maskSize = maskSize
-                            )
-                            drawBlurBand(
-                                contentLayer = contentLayer,
-                                blurLayer = midBlurLayer,
-                                maskLayer = midMaskLayer,
-                                effect = blurEffects.second,
-                                band = bands.mid,
-                                blurHeightPx = blurHeightPx,
-                                captureSize = captureSize,
-                                maskSize = maskSize
-                            )
-                            drawBlurBand(
-                                contentLayer = contentLayer,
-                                blurLayer = strongBlurLayer,
-                                maskLayer = strongMaskLayer,
-                                effect = blurEffects.third,
-                                band = bands.strong,
-                                blurHeightPx = blurHeightPx,
-                                captureSize = captureSize,
-                                maskSize = maskSize
-                            )
-                            drawTopTintGradient(
-                                surfaceColor = surfaceColor,
-                                statusBarPx = statusBarPx,
-                                baseBarPx = baseBarPx,
-                                blurHeightPx = blurHeightPx,
-                                softFallback = false
-                            )
-                        } else {
-                            drawTopTintGradient(
-                                surfaceColor = surfaceColor,
-                                statusBarPx = statusBarPx,
-                                baseBarPx = baseBarPx,
-                                blurHeightPx = blurHeightPx,
-                                softFallback = true
-                            )
+                    val sizeChanged = snapshotFlag.lastWidth != halfW || snapshotFlag.lastMaskHeight != halfMaskH
+                    val shouldRerender = !isBackTransitionActive || !snapshotFlag.ready || sizeChanged
+
+                    if (shouldRerender) {
+                        // 仅对顶部窄带做 0.5x 降采样录制，先铺不透明底色防卡片间隙穿透
+                        stripLayer.clip = true
+                        stripLayer.record(size = captureSize) {
+                            drawRect(color = surfaceColor, size = Size(halfW.toFloat(), halfCaptureH.toFloat()))
+                            scale(
+                                scaleX = ProgressiveBlurMath.DOWNSAMPLE_SCALE,
+                                scaleY = ProgressiveBlurMath.DOWNSAMPLE_SCALE,
+                                pivot = Offset.Zero
+                            ) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+
+                        recordBlurBand(
+                            stripLayer = stripLayer,
+                            blurLayer = softBlurLayer,
+                            maskLayer = softMaskLayer,
+                            effect = blurEffects.first,
+                            maskBrush = softMaskBrush,
+                            captureSize = captureSize,
+                            maskSize = maskSize
+                        )
+                        recordBlurBand(
+                            stripLayer = stripLayer,
+                            blurLayer = midBlurLayer,
+                            maskLayer = midMaskLayer,
+                            effect = blurEffects.second,
+                            maskBrush = midMaskBrush,
+                            captureSize = captureSize,
+                            maskSize = maskSize
+                        )
+                        recordBlurBand(
+                            stripLayer = stripLayer,
+                            blurLayer = strongBlurLayer,
+                            maskLayer = strongMaskLayer,
+                            effect = blurEffects.third,
+                            maskBrush = strongMaskBrush,
+                            captureSize = captureSize,
+                            maskSize = maskSize
+                        )
+
+                        snapshotFlag.ready = true
+                        snapshotFlag.lastWidth = halfW
+                        snapshotFlag.lastMaskHeight = halfMaskH
+                    }
+
+                    val scaleBackX = size.width / halfW.toFloat()
+                    val scaleBackY = activeBlurHeight / halfMaskH.toFloat()
+                    clipRect(left = 0f, top = 0f, right = size.width, bottom = activeBlurHeight) {
+                        scale(scaleX = scaleBackX, scaleY = scaleBackY, pivot = Offset.Zero) {
+                            drawLayer(softMaskLayer)
+                            drawLayer(midMaskLayer)
+                            drawLayer(strongMaskLayer)
                         }
                     }
+                    drawRect(brush = tintBrush, size = Size(size.width, activeBlurHeight))
                 }
         ) {
             content(topContentPadding)
@@ -240,64 +343,63 @@ fun ProgressiveBlurScaffold(
     }
 }
 
-private fun DrawScope.drawBlurBand(
-    contentLayer: GraphicsLayer,
+private fun DrawScope.recordBlurBand(
+    stripLayer: GraphicsLayer,
     blurLayer: GraphicsLayer,
     maskLayer: GraphicsLayer,
     effect: androidx.compose.ui.graphics.RenderEffect,
-    band: BlurBand,
-    blurHeightPx: Float,
+    maskBrush: Brush,
     captureSize: IntSize,
     maskSize: IntSize
 ) {
     blurLayer.clip = true
     blurLayer.renderEffect = effect
     blurLayer.record(size = captureSize) {
-        drawLayer(contentLayer)
+        drawLayer(stripLayer)
     }
 
-    val solidStop = (band.solidEndPx / blurHeightPx).coerceIn(0f, 0.98f)
-    val fadeStop = (band.fadeEndPx / blurHeightPx).coerceIn(solidStop + 0.01f, 1f)
-
+    val maskDrawSize = Size(maskSize.width.toFloat(), maskSize.height.toFloat())
     maskLayer.compositingStrategy = CompositingStrategy.Offscreen
     maskLayer.record(size = maskSize) {
         drawLayer(blurLayer)
         drawRect(
-            brush = Brush.verticalGradient(
-                0.0f to Color.Black,
-                solidStop to Color.Black,
-                fadeStop to Color.Transparent,
-                startY = 0f,
-                endY = blurHeightPx
-            ),
-            size = Size(size.width, blurHeightPx),
+            brush = maskBrush,
+            size = maskDrawSize,
             blendMode = BlendMode.DstIn
         )
     }
-
-    clipRect(left = 0f, top = 0f, right = size.width, bottom = blurHeightPx) {
-        drawLayer(maskLayer)
-    }
 }
 
-private fun DrawScope.drawTopTintGradient(
+private fun buildMaskBrush(band: BlurBand, blurHeightPx: Float, halfMaskHeightPx: Float): Brush {
+    val solidStop = (band.solidEndPx / blurHeightPx).coerceIn(0f, 0.98f)
+    val fadeStop = (band.fadeEndPx / blurHeightPx).coerceIn(solidStop + 0.01f, 1f)
+    return Brush.verticalGradient(
+        0.0f to Color.Black,
+        solidStop to Color.Black,
+        fadeStop to Color.Transparent,
+        startY = 0f,
+        endY = halfMaskHeightPx
+    )
+}
+
+private fun buildTintBrush(
     surfaceColor: Color,
     statusBarPx: Float,
     baseBarPx: Float,
     blurHeightPx: Float,
     softFallback: Boolean
-) {
-    val statusStop = (statusBarPx / blurHeightPx).coerceIn(0.05f, 0.65f)
-    val barBottomStop = (baseBarPx / blurHeightPx).coerceIn(statusStop + 0.05f, 0.96f)
-
-    val brush = if (softFallback) {
+): Brush {
+    val safeHeight = blurHeightPx.coerceAtLeast(1f)
+    val statusStop = (statusBarPx / safeHeight).coerceIn(0.05f, 0.65f)
+    val barBottomStop = (baseBarPx / safeHeight).coerceIn(statusStop + 0.05f, 0.96f)
+    return if (softFallback) {
         Brush.verticalGradient(
             0.0f to surfaceColor.copy(alpha = 0.94f),
             statusStop to surfaceColor.copy(alpha = 0.88f),
             barBottomStop to surfaceColor.copy(alpha = 0.42f),
             1.0f to Color.Transparent,
             startY = 0f,
-            endY = blurHeightPx
+            endY = safeHeight
         )
     } else {
         Brush.verticalGradient(
@@ -306,11 +408,7 @@ private fun DrawScope.drawTopTintGradient(
             barBottomStop to surfaceColor.copy(alpha = 0.20f),
             1.0f to Color.Transparent,
             startY = 0f,
-            endY = blurHeightPx
+            endY = safeHeight
         )
     }
-    drawRect(
-        brush = brush,
-        size = Size(size.width, blurHeightPx)
-    )
 }
