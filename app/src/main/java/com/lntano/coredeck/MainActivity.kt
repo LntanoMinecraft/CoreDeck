@@ -16,7 +16,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +36,7 @@ import com.lntano.coredeck.ui.components.DeckTab
 import com.lntano.coredeck.ui.components.FloatingPillNavBar
 import com.lntano.coredeck.ui.components.PredictiveBackContainer
 import com.lntano.coredeck.ui.components.TerminalSheet
+import com.lntano.coredeck.ui.components.rememberDeckBackController
 import com.lntano.coredeck.ui.overview.OverviewScreen
 import com.lntano.coredeck.ui.settings.AboutScreen
 import com.lntano.coredeck.ui.settings.SettingsScreen
@@ -101,8 +101,7 @@ private fun CoreDeckRoot(
     val config = LocalConfiguration.current
     val isWideScreen = config.screenWidthDp >= 600
 
-    var backStack by remember { mutableStateOf<List<DeckRoute>>(listOf(DeckRoute.Main)) }
-    var popSignal by remember { mutableIntStateOf(0) }
+    val navController = rememberDeckBackController<DeckRoute>(DeckRoute.Main)
     var activeTab by remember { mutableStateOf(DeckTab.OVERVIEW) }
     val tabStateHolder = rememberSaveableStateHolder()
 
@@ -128,13 +127,7 @@ private fun CoreDeckRoot(
         contentColor = MaterialTheme.colorScheme.onBackground
     ) {
         PredictiveBackContainer(
-            backStack = backStack,
-            popSignal = popSignal,
-            onPopComplete = {
-                if (backStack.size > 1) {
-                    backStack = backStack.dropLast(1)
-                }
-            }
+            controller = navController
         ) { route ->
             when (route) {
                 DeckRoute.Main -> {
@@ -159,9 +152,7 @@ private fun CoreDeckRoot(
                                         overviewRepo = app.overviewRepo,
                                         onRefresh = ::refreshEnv,
                                         onOpenSettings = {
-                                            if (backStack.lastOrNull() != DeckRoute.Settings) {
-                                                backStack = backStack + DeckRoute.Settings
-                                            }
+                                            navController.push(DeckRoute.Settings)
                                         }
                                     )
 
@@ -206,18 +197,16 @@ private fun CoreDeckRoot(
                     SettingsScreen(
                         settings = settings,
                         preferences = app.preferences,
-                        onBack = { popSignal++ },
+                        onBack = { navController.pop() },
                         onOpenAbout = {
-                            if (backStack.lastOrNull() != DeckRoute.About) {
-                                backStack = backStack + DeckRoute.About
-                            }
+                            navController.push(DeckRoute.About)
                         }
                     )
                 }
 
                 DeckRoute.About -> {
                     AboutScreen(
-                        onBack = { popSignal++ }
+                        onBack = { navController.pop() }
                     )
                 }
             }

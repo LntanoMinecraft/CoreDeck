@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * UI 纯逻辑单元测试：覆盖关于页元数据、零闪屏预测性返回几何模型及 120Hz 渐进式模糊模型。
+ * UI 纯逻辑单元测试：覆盖关于页元数据、零闪屏实色滑出预测性返回几何模型及 120Hz 渐进式模糊模型。
  */
 class UiLogicTest {
 
@@ -21,11 +21,11 @@ class UiLogicTest {
     }
 
     @Test
-    fun predictiveBackMath_dragStaysOpaqueAndCommitFadesOutWithoutRebound() {
+    fun predictiveBackMath_dragStaysOpaqueAndCommitSlidesOffscreenOpaquely() {
         val rest = PredictiveBackMath.compute(
-            progress = 0f,
+            dragProgress = 0f,
+            commitProgress = 0f,
             isCommitting = false,
-            commitStartProgress = 0f,
             swipeEdge = PredictiveBackMath.EDGE_LEFT,
             widthPx = 1000f,
             maxDragOffsetPx = 32f
@@ -35,30 +35,29 @@ class UiLogicTest {
         assertEquals(0f, rest.frontCornerDp, 0.0001f)
         assertEquals(1f, rest.frontAlpha, 0.0001f)
         assertEquals(0.94f, rest.backScale, 0.0001f)
-        assertEquals(0.38f, rest.scrimAlpha, 0.0001f)
-        assertEquals(0f, rest.frontLiftAlpha, 0.0001f)
+        assertEquals(0.35f, rest.scrimAlpha, 0.0001f)
 
         val midDrag = PredictiveBackMath.compute(
-            progress = 0.5f,
+            dragProgress = 0.5f,
+            commitProgress = 0f,
             isCommitting = false,
-            commitStartProgress = 0f,
             swipeEdge = PredictiveBackMath.EDGE_RIGHT,
             widthPx = 1000f,
             maxDragOffsetPx = 32f
         )
-        // easeOut(0.5) = 0.75，拖动阶段 alpha 始终保持 1f
-        assertEquals(0.895f, midDrag.frontScale, 0.0001f)
+        // easeOut(0.5) = 0.75，拖动阶段 alpha 始终为 1f，满拉缩放至 0.88f
+        assertEquals(0.91f, midDrag.frontScale, 0.0001f)
         assertEquals(-24f, midDrag.frontTranslationX, 0.0001f)
         assertEquals(21f, midDrag.frontCornerDp, 0.0001f)
         assertEquals(1f, midDrag.frontAlpha, 0.0001f)
         assertEquals(0.985f, midDrag.backScale, 0.0001f)
-        assertEquals(0.095f, midDrag.scrimAlpha, 0.0001f)
+        assertEquals(0.0875f, midDrag.scrimAlpha, 0.0001f)
 
-        // 松手进入提交瞬间：缩放、位移与圆角连续不回弹，alpha 仍为 1f
+        // 松手进入提交瞬间（commitProgress = 0f）：所有几何量与拖动位置严格连续零跳变
         val commitStart = PredictiveBackMath.compute(
-            progress = 0.5f,
+            dragProgress = 0.5f,
+            commitProgress = 0f,
             isCommitting = true,
-            commitStartProgress = 0.5f,
             swipeEdge = PredictiveBackMath.EDGE_RIGHT,
             widthPx = 1000f,
             maxDragOffsetPx = 32f
@@ -67,35 +66,80 @@ class UiLogicTest {
         assertEquals(midDrag.frontTranslationX, commitStart.frontTranslationX, 0.0001f)
         assertEquals(midDrag.frontCornerDp, commitStart.frontCornerDp, 0.0001f)
         assertEquals(1f, commitStart.frontAlpha, 0.0001f)
+        assertEquals(midDrag.backScale, commitStart.backScale, 0.0001f)
+        assertEquals(midDrag.scrimAlpha, commitStart.scrimAlpha, 0.0001f)
 
-        // 退场补完至 1f：前景淡出至 0f 且保持 0.86f 缩放不回弹，底层完全到位 1f / scrim 0f
-        val commitEnd = PredictiveBackMath.compute(
-            progress = 1f,
+        // 即使手势已拉满 dragProgress = 1f，松手后仍完整执行 0 -> 1 整卡滑出屏幕边缘，前 85% 保持 alpha = 1f
+        val commitMid = PredictiveBackMath.compute(
+            dragProgress = 1f,
+            commitProgress = 0.85f,
             isCommitting = true,
-            commitStartProgress = 0.5f,
             swipeEdge = PredictiveBackMath.EDGE_LEFT,
             widthPx = 1000f,
             maxDragOffsetPx = 32f
         )
-        assertEquals(0.86f, commitEnd.frontScale, 0.0001f)
-        assertEquals(172f, commitEnd.frontTranslationX, 0.0001f) // 32f + 1000f * 0.14f
-        assertEquals(28f, commitEnd.frontCornerDp, 0.0001f)
-        assertEquals(0f, commitEnd.frontAlpha, 0.0001f)
-        assertEquals(1f, commitEnd.backScale, 0.0001f)
-        assertEquals(0f, commitEnd.scrimAlpha, 0.0001f)
+        assertEquals(0.88f, commitMid.frontScale, 0.0001f)
+        assertEquals(1f, commitMid.frontAlpha, 0.0001f)
+        assertTrue(commitMid.frontTranslationX > 850f)
+
+        // 滑出终点 commitProgress = 1f：左边缘右滑冲达 +widthPx，右边缘左滑冲达 -widthPx，底层到位 1f / scrim 0f
+        val commitEndLeft = PredictiveBackMath.compute(
+            dragProgress = 1f,
+            commitProgress = 1f,
+            isCommitting = true,
+            swipeEdge = PredictiveBackMath.EDGE_LEFT,
+            widthPx = 1000f,
+            maxDragOffsetPx = 32f
+        )
+        assertEquals(1000f, commitEndLeft.frontTranslationX, 0.0001f)
+        assertEquals(0f, commitEndLeft.frontAlpha, 0.0001f)
+        assertEquals(1f, commitEndLeft.backScale, 0.0001f)
+        assertEquals(0f, commitEndLeft.scrimAlpha, 0.0001f)
+
+        val commitEndRight = PredictiveBackMath.compute(
+            dragProgress = 0.5f,
+            commitProgress = 1f,
+            isCommitting = true,
+            swipeEdge = PredictiveBackMath.EDGE_RIGHT,
+            widthPx = 1000f,
+            maxDragOffsetPx = 32f
+        )
+        assertEquals(-1000f, commitEndRight.frontTranslationX, 0.0001f)
+        assertEquals(1f, commitEndRight.backScale, 0.0001f)
+        assertEquals(0f, commitEndRight.scrimAlpha, 0.0001f)
+    }
+
+    @Test
+    fun predictiveBackMath_enterSlidesInOpaquelyFromRightEdge() {
+        val enterStart = PredictiveBackMath.computeEnter(enterProgress = 0f, widthPx = 1080f)
+        assertEquals(1080f, enterStart.frontTranslationX, 0.0001f)
+        assertEquals(1f, enterStart.frontAlpha, 0.0001f)
+        assertEquals(0f, enterStart.backTranslationX, 0.0001f)
+        assertEquals(0f, enterStart.scrimAlpha, 0.0001f)
+
+        val enterMid = PredictiveBackMath.computeEnter(enterProgress = 0.5f, widthPx = 1080f)
+        assertEquals(540f, enterMid.frontTranslationX, 0.0001f)
+        assertEquals(1f, enterMid.frontAlpha, 0.0001f)
+        assertTrue(enterMid.backTranslationX < 0f)
+
+        val enterEnd = PredictiveBackMath.computeEnter(enterProgress = 1f, widthPx = 1080f)
+        assertEquals(0f, enterEnd.frontTranslationX, 0.0001f)
+        assertEquals(1f, enterEnd.frontAlpha, 0.0001f)
+        assertEquals(-237.6f, enterEnd.backTranslationX, 0.01f)
+        assertEquals(0.22f, enterEnd.scrimAlpha, 0.0001f)
     }
 
     @Test
     fun predictiveBackMath_clampsOutOfRangeInputs() {
         val clamped = PredictiveBackMath.compute(
-            progress = 2.5f,
+            dragProgress = 2.5f,
+            commitProgress = -1f,
             isCommitting = false,
-            commitStartProgress = -1f,
             swipeEdge = PredictiveBackMath.EDGE_LEFT,
             widthPx = 1000f,
             maxDragOffsetPx = 32f
         )
-        assertEquals(0.86f, clamped.frontScale, 0.0001f)
+        assertEquals(0.88f, clamped.frontScale, 0.0001f)
         assertEquals(28f, clamped.frontCornerDp, 0.0001f)
         assertEquals(1f, clamped.frontAlpha, 0.0001f)
         assertEquals(32f, clamped.frontTranslationX, 0.0001f)
