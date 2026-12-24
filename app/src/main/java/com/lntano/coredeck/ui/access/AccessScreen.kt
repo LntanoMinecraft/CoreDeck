@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -60,10 +61,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -304,7 +307,7 @@ private fun PolicyPane(
         policyRows.filter { it.isGranted }.map { it.uid }.toSet()
     }
 
-    val displayItems = remember(installedPkgs, policyRows, query, filterMode, sortRecent, metaMap.size) {
+    val displayItems = remember(installedPkgs, policyRows, query, filterMode, sortRecent) {
         val base = when (filterMode) {
             0 -> policyRows
             1 -> installedPkgs.filter { it.isUserApp }.map {
@@ -329,9 +332,11 @@ private fun PolicyPane(
             }
         }
         val q = query.trim().lowercase()
-        val filtered = if (q.isEmpty()) base else base.filter {
-            val label = (metaMap[it.packageName] ?: appMetaCache.peek(it.packageName))?.label.orEmpty().lowercase()
-            it.packageName.lowercase().contains(q) || label.contains(q) || it.uid.toString().contains(q)
+        val filtered = if (q.isEmpty()) base else Snapshot.withoutReadObservation {
+            base.filter {
+                val label = (metaMap[it.packageName] ?: appMetaCache.peek(it.packageName))?.label.orEmpty().lowercase()
+                it.packageName.lowercase().contains(q) || label.contains(q) || it.uid.toString().contains(q)
+            }
         }
         if (sortRecent) {
             filtered.sortedWith(
@@ -339,8 +344,11 @@ private fun PolicyPane(
                     .thenBy { it.packageName.lowercase() }
             )
         } else {
-            filtered.sortedBy {
-                ((metaMap[it.packageName] ?: appMetaCache.peek(it.packageName))?.label ?: it.packageName).lowercase()
+            // 仅在切换排序方式、筛选条件或刷新数据时快照读取一次标签，避免异步加载中文名时整表跳动
+            Snapshot.withoutReadObservation {
+                filtered.sortedBy {
+                    ((metaMap[it.packageName] ?: appMetaCache.peek(it.packageName))?.label ?: it.packageName).lowercase()
+                }
             }
         }
     }
@@ -776,25 +784,29 @@ private fun ExclusionAddSheet(
     onConfirm: (Collection<String>, includeRunningSubprocs: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val config = LocalConfiguration.current
+    val sheetHeight = (config.screenHeightDp * 0.86f).dp
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val pickerListState = rememberLazyListState()
     var search by remember { mutableStateOf("") }
     var scopeUserOnly by remember { mutableStateOf(true) }
     var modeWithRunning by remember { mutableStateOf(false) }
     val checked = remember { mutableStateMapOf<String, Boolean>() }
 
-    val filtered = remember(installedPkgs, search, scopeUserOnly, checked.size) {
+    // 仅在打开弹窗、切换范围或修改搜索词时快照过滤与排序，避免勾选或异步加载中文名导致整表重排跳动
+    val filtered = remember(installedPkgs, search, scopeUserOnly) {
         val q = search.trim().lowercase()
-        installedPkgs
-            .filter { !scopeUserOnly || it.isUserApp }
-            .filter {
-                q.isEmpty() ||
-                    it.packageName.lowercase().contains(q) ||
-                    metaMap[it.packageName]?.label.orEmpty().lowercase().contains(q)
-            }
-            .sortedWith(
-                compareByDescending<InstalledPkg> { checked[it.packageName] == true }
-                    .thenBy { (metaMap[it.packageName]?.label ?: it.packageName).lowercase() }
-            )
+        Snapshot.withoutReadObservation {
+            installedPkgs
+                .filter { !scopeUserOnly || it.isUserApp }
+                .filter {
+                    val label = (metaMap[it.packageName] ?: appMetaCache.peek(it.packageName))?.label.orEmpty().lowercase()
+                    q.isEmpty() || it.packageName.lowercase().contains(q) || label.contains(q)
+                }
+                .sortedBy {
+                    ((metaMap[it.packageName] ?: appMetaCache.peek(it.packageName))?.label ?: it.packageName).lowercase()
+                }
+        }
     }
 
     val chosenCount = checked.count { it.value }
@@ -802,28 +814,46 @@ private fun ExclusionAddSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetGesturesEnabled = false,
+        dragHandle = null,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(520.dp)
+                .height(sheetHeight)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.access_picker_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.access_picker_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             DeckSearchField(
                 value = search,
                 onValueChange = { search = it },
                 placeholder = stringResource(R.string.search_hint)
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -841,6 +871,7 @@ private fun ExclusionAddSheet(
                     border = null
                 )
             }
+            Spacer(modifier = Modifier.height(4.dp))
             DeckSegmentedPill(
                 options = listOf(
                     stringResource(R.string.access_picker_mode_main),
@@ -849,8 +880,9 @@ private fun ExclusionAddSheet(
                 selectedIndex = if (modeWithRunning) 1 else 0,
                 onSelect = { modeWithRunning = it == 1 }
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             LazyColumn(
+                state = pickerListState,
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -908,7 +940,7 @@ private fun ExclusionAddSheet(
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 Text(stringResource(R.string.access_picker_confirm, chosenCount))
             }

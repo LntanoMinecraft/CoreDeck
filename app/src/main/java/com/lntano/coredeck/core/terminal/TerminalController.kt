@@ -1,7 +1,9 @@
 package com.lntano.coredeck.core.terminal
 
 import com.lntano.coredeck.core.exec.ExecEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +45,8 @@ data class TerminalUiState(
 class TerminalController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val idCounter = AtomicLong(0L)
+    private val lock = Any()
+    @Volatile
     private var activeJob: Job? = null
 
     private val _state = MutableStateFlow(TerminalUiState())
@@ -54,72 +58,108 @@ class TerminalController {
         offerRebootOnSuccess: Boolean = false,
         onFinished: ((exitCode: Int) -> Unit)? = null
     ) {
-        activeJob?.cancel()
-        idCounter.set(0L)
-        _state.value = TerminalUiState(
-            visible = true,
-            expanded = false,
-            title = title,
-            status = TerminalStatus.RUNNING,
-            offerReboot = false,
-            lines = emptyList()
-        )
-
-        activeJob = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val currentJob = coroutineContext[Job]
             var lastCode = -1
             try {
                 flow.collect { event ->
+                    if (activeJob !== currentJob) return@collect
                     when (event) {
-                        is ExecEvent.Stdout -> appendLine(event.line, isStderr = false)
-                        is ExecEvent.Stderr -> appendLine(event.line, isStderr = true)
+                        is ExecEvent.Stdout -> appendLine(currentJob, event.line, isStderr = false)
+                        is ExecEvent.Stderr -> appendLine(currentJob, event.line, isStderr = true)
                         is ExecEvent.Exit -> {
                             lastCode = event.code
-                            _state.update {
-                                it.copy(
-                                    status = if (event.code == 0) TerminalStatus.SUCCEEDED else TerminalStatus.FAILED,
-                                    exitCode = event.code,
-                                    offerReboot = offerRebootOnSuccess && event.code == 0
-                                )
+                            if (activeJob === currentJob) {
+                                _state.update {
+                                    if (activeJob !== currentJob) {
+                                        it
+                                    } else {
+                                        it.copy(
+                                            status = if (event.code == 0) TerminalStatus.SUCCEEDED else TerminalStatus.FAILED,
+                                            exitCode = event.code,
+                                            offerReboot = offerRebootOnSuccess && event.code == 0
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                if (_state.value.status == TerminalStatus.RUNNING) {
+                if (activeJob === currentJob) {
                     _state.update {
-                        it.copy(
-                            status = if (lastCode == 0) TerminalStatus.SUCCEEDED else TerminalStatus.FAILED,
-                            exitCode = lastCode
-                        )
+                        if (activeJob !== currentJob || it.status != TerminalStatus.RUNNING) {
+                            it
+                        } else {
+                            it.copy(
+                                status = if (lastCode == 0) TerminalStatus.SUCCEEDED else TerminalStatus.FAILED,
+                                exitCode = lastCode
+                            )
+                        }
+                    }
+                    onFinished?.invoke(lastCode)
+                }
+            } catch (_: CancellationException) {
+                // 仅当取消的是当前活跃任务时才回写 CANCELLED，防止旧任务异步取消覆写新任务
+                if (activeJob === currentJob) {
+                    _state.update {
+                        if (activeJob !== currentJob) it else it.copy(status = TerminalStatus.CANCELLED)
                     }
                 }
-                onFinished?.invoke(lastCode)
-            } catch (_: kotlinx.coroutines.CancellationException) {
-                _state.update {
-                    it.copy(status = TerminalStatus.CANCELLED)
+            } finally {
+                synchronized(lock) {
+                    if (activeJob === currentJob) {
+                        activeJob = null
+                    }
                 }
             }
         }
+
+        val previous = synchronized(lock) {
+            val prev = activeJob
+            activeJob = job
+            idCounter.set(0L)
+            _state.value = TerminalUiState(
+                visible = true,
+                expanded = false,
+                title = title,
+                status = TerminalStatus.RUNNING,
+                offerReboot = false,
+                lines = emptyList()
+            )
+            prev
+        }
+        previous?.cancel()
+        job.start()
     }
 
     fun showNotice(title: String, lines: List<Pair<String, Boolean>>, success: Boolean = false) {
-        activeJob?.cancel()
-        idCounter.set(0L)
-        _state.value = TerminalUiState(
-            visible = true,
-            expanded = false,
-            title = title,
-            status = if (success) TerminalStatus.SUCCEEDED else TerminalStatus.FAILED,
-            exitCode = if (success) 0 else 1,
-            lines = lines.map { (text, isErr) -> TerminalLine(idCounter.incrementAndGet(), text, isErr) }
-        )
+        val previous = synchronized(lock) {
+            val prev = activeJob
+            activeJob = null
+            idCounter.set(0L)
+            _state.value = TerminalUiState(
+                visible = true,
+                expanded = false,
+                title = title,
+                status = if (success) TerminalStatus.SUCCEEDED else TerminalStatus.FAILED,
+                exitCode = if (success) 0 else 1,
+                lines = lines.map { (text, isErr) -> TerminalLine(idCounter.incrementAndGet(), text, isErr) }
+            )
+            prev
+        }
+        previous?.cancel()
     }
 
     fun cancelActive() {
-        activeJob?.cancel()
-        activeJob = null
-        _state.update {
-            if (it.status == TerminalStatus.RUNNING) it.copy(status = TerminalStatus.CANCELLED) else it
+        val previous = synchronized(lock) {
+            val prev = activeJob
+            activeJob = null
+            _state.update {
+                if (it.status == TerminalStatus.RUNNING) it.copy(status = TerminalStatus.CANCELLED) else it
+            }
+            prev
         }
+        previous?.cancel()
     }
 
     fun toggleExpanded() {
@@ -135,15 +175,20 @@ class TerminalController {
         return _state.value.lines.joinToString("\n") { AnsiParser.stripAnsi(it.raw) }
     }
 
-    private fun appendLine(raw: String, isStderr: Boolean) {
+    private fun appendLine(ownerJob: Job?, raw: String, isStderr: Boolean) {
+        if (activeJob !== ownerJob) return
         val next = TerminalLine(idCounter.incrementAndGet(), raw, isStderr)
         _state.update { current ->
-            val updated = if (current.lines.size >= MAX_LINES) {
-                current.lines.subList(current.lines.size - MAX_LINES + 1, current.lines.size) + next
+            if (activeJob !== ownerJob) {
+                current
             } else {
-                current.lines + next
+                val updated = if (current.lines.size >= MAX_LINES) {
+                    current.lines.subList(current.lines.size - MAX_LINES + 1, current.lines.size) + next
+                } else {
+                    current.lines + next
+                }
+                current.copy(lines = updated)
             }
-            current.copy(lines = updated)
         }
     }
 

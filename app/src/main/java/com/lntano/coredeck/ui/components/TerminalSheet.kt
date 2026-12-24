@@ -45,14 +45,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -90,17 +96,38 @@ fun TerminalSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
 
-    val isAtBottom by remember {
-        derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            total == 0 || lastVisible >= total - 2
+    var autoFollow by remember(state.visible) { mutableStateOf(true) }
+
+    val nestedScrollConnection = remember(state.visible) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    autoFollow = false
+                }
+                return Offset.Zero
+            }
         }
     }
 
-    LaunchedEffect(state.lines.size) {
-        if (state.lines.isNotEmpty() && isAtBottom) {
-            listState.animateScrollToItem(state.lines.lastIndex)
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
+            .collect { (scrolling, canForward) ->
+                if (!scrolling && !canForward) {
+                    autoFollow = true
+                }
+            }
+    }
+
+    LaunchedEffect(state.lines.isEmpty()) {
+        if (state.lines.isEmpty()) {
+            autoFollow = true
+        }
+    }
+
+    val lastLineId = state.lines.lastOrNull()?.id
+    LaunchedEffect(lastLineId) {
+        if (autoFollow && state.lines.isNotEmpty()) {
+            listState.scrollToItem(state.lines.lastIndex, Int.MAX_VALUE)
         }
     }
 
@@ -230,6 +257,7 @@ fun TerminalSheet(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
+                            .nestedScroll(nestedScrollConnection)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -255,16 +283,20 @@ fun TerminalSheet(
                     }
                 }
 
-                // 手动上滑后出现回底悬浮按钮
+                // 手动下滑回看历史后出现回底悬浮按钮
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = !isAtBottom && state.lines.isNotEmpty(),
+                    visible = !autoFollow && state.lines.isNotEmpty(),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(12.dp)
                 ) {
                     SmallFloatingActionButton(
                         onClick = {
-                            scope.launch { listState.animateScrollToItem(state.lines.lastIndex) }
+                            autoFollow = true
+                            val lastIdx = state.lines.lastIndex
+                            if (lastIdx >= 0) {
+                                scope.launch { listState.animateScrollToItem(lastIdx) }
+                            }
                         },
                         shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
