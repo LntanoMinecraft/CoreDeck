@@ -45,15 +45,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -65,7 +64,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -88,6 +86,12 @@ import com.lntano.coredeck.ui.components.DeckSearchField
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
 import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
+import com.lntano.coredeck.ui.glass.CoreDeckButton
+import com.lntano.coredeck.ui.glass.CoreDeckSectionCard
+import com.lntano.coredeck.ui.glass.CoreDeckSwitch
+import com.lntano.coredeck.ui.glass.CoreDeckTopBar
+import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
+import com.lntano.coredeck.ui.theme.coreDeckShape
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,19 +141,19 @@ fun AccessScreen(
     }
 
     val activeListState = if (activeSegment == 0) policyListState else exclusionListState
+    val isHeaderCollapsed by remember(activeListState) {
+        derivedStateOf {
+            activeListState.firstVisibleItemIndex > 0 || activeListState.firstVisibleItemScrollOffset > 48
+        }
+    }
 
     ProgressiveBlurScaffold(
         listState = activeListState,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.access_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    },
+                CoreDeckTopBar(
+                    title = stringResource(R.string.access_title),
+                    isCollapsed = isHeaderCollapsed,
                     actions = {
                         IconButton(
                             onClick = { refreshAll(fetchTimes = true) },
@@ -157,11 +161,7 @@ fun AccessScreen(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.action_refresh))
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent
-                    )
+                    }
                 )
 
                 if (env.privilegeGranted && env.backendKind == BackendKind.PRIMARY) {
@@ -511,7 +511,7 @@ private fun PolicyPane(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
+                        CoreDeckSwitch(
                             checked = row.isGranted,
                             onCheckedChange = { checked ->
                                 onToggle(row.uid, row.packageName, checked)
@@ -524,7 +524,6 @@ private fun PolicyPane(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExclusionPane(
     listState: LazyListState,
@@ -561,11 +560,7 @@ private fun ExclusionPane(
     ) {
         // 总开关卡片
         item(key = "exclusion_master", contentType = "exclusion_master") {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            CoreDeckSectionCard(emphasized = true) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -582,7 +577,7 @@ private fun ExclusionPane(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(checked = enabled, onCheckedChange = onToggleMaster)
+                    CoreDeckSwitch(checked = enabled, onCheckedChange = onToggleMaster)
                 }
             }
         }
@@ -593,9 +588,9 @@ private fun ExclusionPane(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                CoreDeckButton(
                     onClick = { showAddSheet = true },
-                    shape = RoundedCornerShape(18.dp),
+                    isPrimary = true,
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -786,8 +781,12 @@ private fun ExclusionAddSheet(
 ) {
     val config = LocalConfiguration.current
     val sheetHeight = (config.screenHeightDp * 0.86f).dp
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     val pickerListState = rememberLazyListState()
+    val appearance = LocalCoreDeckAppearance.current
     var search by remember { mutableStateOf("") }
     var scopeUserOnly by remember { mutableStateOf(true) }
     var modeWithRunning by remember { mutableStateOf(false) }
@@ -817,7 +816,9 @@ private fun ExclusionAddSheet(
         sheetGesturesEnabled = false,
         dragHandle = null,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+            alpha = if (appearance.isGlassActive) 0.94f else 1f
+        )
     ) {
         Column(
             modifier = Modifier

@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import com.lntano.coredeck.BuildConfig
 import com.lntano.coredeck.R
 import com.lntano.coredeck.ui.components.StatusPill
+import com.lntano.coredeck.ui.glass.CoreDeckHairlineDivider
+import com.lntano.coredeck.ui.glass.CoreDeckSectionCard
+import com.lntano.coredeck.ui.glass.CoreDeckTopBar
 
 /** 关于页纯逻辑常量与格式化（供单元测试验证） */
 object AboutMeta {
@@ -91,7 +94,6 @@ fun CoreDeckAppIcon(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
     onBack: () -> Unit
@@ -115,28 +117,10 @@ fun AboutScreen(
                 .fillMaxSize()
                 .navigationBarsPadding()
         ) {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.about_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+            CoreDeckTopBar(
+                title = stringResource(R.string.about_title),
+                isSecondary = true,
+                onBack = onBack
             )
 
             Column(
@@ -176,26 +160,23 @@ fun AboutScreen(
             }
 
             // 沉底无边框链接卡（免 INTERNET 权限）
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+            CoreDeckSectionCard(
+                emphasized = true,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 20.dp)
             ) {
-                Column {
-                    AboutLinkRow(
-                        title = stringResource(R.string.about_github_title),
-                        subtitle = stringResource(R.string.about_github_sub),
-                        onClick = { openUrl(AboutMeta.GITHUB_URL) }
-                    )
-                    AboutLinkRow(
-                        title = stringResource(R.string.about_coolapk_title),
-                        subtitle = stringResource(R.string.about_coolapk_sub),
-                        onClick = { openUrl(AboutMeta.COOLAPK_URL) }
-                    )
-                }
+                AboutLinkRow(
+                    title = stringResource(R.string.about_github_title),
+                    subtitle = stringResource(R.string.about_github_sub),
+                    onClick = { openUrl(AboutMeta.GITHUB_URL) }
+                )
+                CoreDeckHairlineDivider(startIndent = 18.dp)
+                AboutLinkRow(
+                    title = stringResource(R.string.about_coolapk_title),
+                    subtitle = stringResource(R.string.about_coolapk_sub),
+                    onClick = { openUrl(AboutMeta.COOLAPK_URL) }
+                )
             }
         }
     }

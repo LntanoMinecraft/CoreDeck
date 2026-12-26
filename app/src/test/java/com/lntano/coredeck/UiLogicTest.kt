@@ -1,9 +1,14 @@
 package com.lntano.coredeck
 
+import com.lntano.coredeck.core.prefs.GlassMaterialMode
 import com.lntano.coredeck.ui.components.PredictiveBackMath
 import com.lntano.coredeck.ui.components.ProgressiveBlurMath
+import com.lntano.coredeck.ui.glass.GravityLightMath
+import com.lntano.coredeck.ui.glass.GravityLightState
 import com.lntano.coredeck.ui.settings.AboutMeta
+import com.lntano.coredeck.ui.theme.AppearanceMath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -185,5 +190,59 @@ class UiLogicTest {
         val (mw, mh) = ProgressiveBlurMath.computeDownsampledSize(widthPx = 0f, heightPx = 0f)
         assertEquals(1, mw)
         assertEquals(1, mh)
+    }
+
+    @Test
+    fun gravityLightMath_lowPassConvergesAndBiasClamps() {
+        var current = 0f
+        repeat(20) {
+            current = GravityLightMath.lowPass(current, 10f, alpha = 0.25f)
+        }
+        assertTrue(current > 9.9f && current <= 10f)
+
+        val flat = GravityLightMath.mapGravityToLight(gx = 0.05f, gy = 0.05f)
+        assertEquals(45f, flat.angleDeg, 0.0001f)
+
+        val tilted = GravityLightMath.mapGravityToLight(gx = 9.8f, gy = 0f)
+        assertEquals(-GravityLightMath.MAX_BIAS, tilted.horizontalBias, 0.0001f)
+        assertEquals(0f, tilted.verticalBias, 0.0001f)
+        assertTrue(tilted.angleDeg in -180f..180f)
+    }
+
+    @Test
+    fun gravityLightMath_deadbandSuppressesMicroJitter() {
+        val base = GravityLightState(angleDeg = 45f, horizontalBias = -0.50f, verticalBias = -0.50f)
+        val tiny = GravityLightState(angleDeg = 45.8f, horizontalBias = -0.51f, verticalBias = -0.51f)
+        val wrapTiny = GravityLightState(angleDeg = 179.5f, horizontalBias = 0.50f, verticalBias = 0.0f)
+        val wrapNear = GravityLightState(angleDeg = -179.8f, horizontalBias = 0.50f, verticalBias = 0.0f)
+        val large = GravityLightState(angleDeg = 49.0f, horizontalBias = -0.50f, verticalBias = -0.50f)
+
+        assertFalse(GravityLightMath.exceedsDeadband(base, tiny))
+        assertFalse(GravityLightMath.exceedsDeadband(wrapTiny, wrapNear))
+        assertTrue(GravityLightMath.exceedsDeadband(base, large))
+    }
+
+    @Test
+    fun appearanceMath_fallsBackToSolidOnOldApiOrReduceTransparency() {
+        assertEquals(
+            GlassMaterialMode.SOLID,
+            AppearanceMath.resolveEffectiveGlassMode(GlassMaterialMode.PRISM, apiLevel = 30, reduceTransparency = false)
+        )
+        assertEquals(
+            GlassMaterialMode.SOLID,
+            AppearanceMath.resolveEffectiveGlassMode(GlassMaterialMode.FLUID, apiLevel = 29, reduceTransparency = false)
+        )
+        assertEquals(
+            GlassMaterialMode.SOLID,
+            AppearanceMath.resolveEffectiveGlassMode(GlassMaterialMode.PRISM, apiLevel = 35, reduceTransparency = true)
+        )
+        assertEquals(
+            GlassMaterialMode.PRISM,
+            AppearanceMath.resolveEffectiveGlassMode(GlassMaterialMode.PRISM, apiLevel = 31, reduceTransparency = false)
+        )
+        assertEquals(
+            GlassMaterialMode.FLUID,
+            AppearanceMath.resolveEffectiveGlassMode(GlassMaterialMode.FLUID, apiLevel = 35, reduceTransparency = false)
+        )
     }
 }

@@ -10,8 +10,13 @@ lifecycle = "2.9.0"
 datastore = "1.1.7"
 
 # Jetpack Compose & Material 3 Expressive
-composeBom = "2025.05.00"
-material3 = "1.4.0"
+composeBom = "2026.12.00"
+material3 = "1.5.0"
+
+# Glass Surface Engines
+kyantBackdrop = "2.0.2"
+kyantShapes = "1.2.1"
+haze = "2.3.0"
 
 # Coroutines
 coroutines = "1.10.2"
@@ -31,6 +36,10 @@ androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
 androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
+kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "kyantBackdrop" }
+kyant-shapes = { group = "io.github.kyant0", name = "shapes", version.ref = "kyantShapes" }
+haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
+haze-glass = { group = "dev.chrisbanes.haze", name = "haze-glass", version.ref = "haze" }
 
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }

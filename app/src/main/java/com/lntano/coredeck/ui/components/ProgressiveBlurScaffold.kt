@@ -145,6 +145,7 @@ fun ProgressiveBlurScaffold(
     val density = LocalDensity.current
     val surfaceColor = MaterialTheme.colorScheme.background
     val isBackTransitionActive = LocalBackTransitionActive.current
+    val isIosStyle = com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance.current.isIosStyle
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val statusBarPx = with(density) { statusBarTop.toPx() }
@@ -195,11 +196,11 @@ fun ProgressiveBlurScaffold(
     val strongMaskBrush = remember(bands, halfMaskHeightPx) {
         buildMaskBrush(bands.strong, blurHeightPx, halfMaskHeightPx)
     }
-    val tintBrush = remember(surfaceColor, statusBarPx, baseBarPx, blurHeightPx) {
-        buildTintBrush(surfaceColor, statusBarPx, baseBarPx, blurHeightPx, softFallback = false)
+    val tintBrush = remember(surfaceColor, statusBarPx, baseBarPx, blurHeightPx, isIosStyle) {
+        buildTintBrush(surfaceColor, statusBarPx, baseBarPx, blurHeightPx, softFallback = false, isIos = isIosStyle)
     }
-    val fallbackTintBrush = remember(surfaceColor, statusBarPx, baseBarPx, blurHeightPx) {
-        buildTintBrush(surfaceColor, statusBarPx, baseBarPx, blurHeightPx, softFallback = true)
+    val fallbackTintBrush = remember(surfaceColor, statusBarPx, baseBarPx, blurHeightPx, isIosStyle) {
+        buildTintBrush(surfaceColor, statusBarPx, baseBarPx, blurHeightPx, softFallback = true, isIos = isIosStyle)
     }
 
     val blurEffects = remember(softHalfRadiusPx, midHalfRadiusPx, strongHalfRadiusPx) {
@@ -226,11 +227,17 @@ fun ProgressiveBlurScaffold(
     val strongMaskLayer = rememberGraphicsLayer()
     val snapshotFlag = remember { BlurSnapshotFlag() }
 
+    val backdropScope = com.lntano.coredeck.ui.glass.LocalCoreDeckBackdrop.current
+    val contentSourceModifier = remember(backdropScope) {
+        backdropScope?.asSourceModifier() ?: Modifier
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         // 底层滚动内容 + 窄带 0.5x 降采样渐进式模糊层（物理顶端 y=0 起算，绝不加 statusBarsPadding）
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(contentSourceModifier)
                 .drawWithContent {
                     // 主画布直接绘制内容，不再创建全屏离屏 FBO
                     this@drawWithContent.drawContent()
@@ -328,10 +335,14 @@ fun ProgressiveBlurScaffold(
                     drawRect(brush = tintBrush, size = Size(size.width, activeBlurHeight))
                 }
         ) {
-            content(topContentPadding)
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.lntano.coredeck.ui.glass.LocalInsideBackdropSource provides true
+            ) {
+                content(topContentPadding)
+            }
         }
 
-        // 悬浮透明顶栏（statusBarsPadding 仅由顶栏内部控件承担）
+        // 悬浮透明顶栏（与滚动内容严格为同级兄弟，statusBarsPadding 仅由顶栏内部控件承担）
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -387,25 +398,26 @@ private fun buildTintBrush(
     statusBarPx: Float,
     baseBarPx: Float,
     blurHeightPx: Float,
-    softFallback: Boolean
+    softFallback: Boolean,
+    isIos: Boolean = false
 ): Brush {
     val safeHeight = blurHeightPx.coerceAtLeast(1f)
     val statusStop = (statusBarPx / safeHeight).coerceIn(0.05f, 0.65f)
     val barBottomStop = (baseBarPx / safeHeight).coerceIn(statusStop + 0.05f, 0.96f)
     return if (softFallback) {
         Brush.verticalGradient(
-            0.0f to surfaceColor.copy(alpha = 0.94f),
-            statusStop to surfaceColor.copy(alpha = 0.88f),
-            barBottomStop to surfaceColor.copy(alpha = 0.42f),
+            0.0f to surfaceColor.copy(alpha = if (isIos) 0.90f else 0.94f),
+            statusStop to surfaceColor.copy(alpha = if (isIos) 0.82f else 0.88f),
+            barBottomStop to surfaceColor.copy(alpha = if (isIos) 0.36f else 0.42f),
             1.0f to Color.Transparent,
             startY = 0f,
             endY = safeHeight
         )
     } else {
         Brush.verticalGradient(
-            0.0f to surfaceColor.copy(alpha = 0.68f),
-            statusStop to surfaceColor.copy(alpha = 0.54f),
-            barBottomStop to surfaceColor.copy(alpha = 0.20f),
+            0.0f to surfaceColor.copy(alpha = if (isIos) 0.56f else 0.68f),
+            statusStop to surfaceColor.copy(alpha = if (isIos) 0.44f else 0.54f),
+            barBottomStop to surfaceColor.copy(alpha = if (isIos) 0.14f else 0.20f),
             1.0f to Color.Transparent,
             startY = 0f,
             endY = safeHeight

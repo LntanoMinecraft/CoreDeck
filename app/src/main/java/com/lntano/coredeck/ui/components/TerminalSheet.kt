@@ -39,10 +39,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +74,7 @@ import com.lntano.coredeck.core.terminal.AnsiParser
 import com.lntano.coredeck.core.terminal.TerminalController
 import com.lntano.coredeck.core.terminal.TerminalStatus
 import com.lntano.coredeck.core.terminal.TerminalUiState
+import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,7 +95,11 @@ fun TerminalSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val appearance = LocalCoreDeckAppearance.current
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     val listState = rememberLazyListState()
 
     var autoFollow by remember(state.visible) { mutableStateOf(true) }
@@ -160,7 +166,9 @@ fun TerminalSheet(
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+            alpha = if (appearance.isGlassActive) 0.94f else 1f
+        ),
         dragHandle = null
     ) {
         Column(

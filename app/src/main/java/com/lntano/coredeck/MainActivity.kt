@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,16 +32,20 @@ import com.lntano.coredeck.domain.model.EnvSnapshot
 import com.lntano.coredeck.domain.model.RebootTarget
 import com.lntano.coredeck.ui.access.AccessScreen
 import com.lntano.coredeck.ui.addons.AddonsScreen
+import com.lntano.coredeck.ui.components.CoreDeckBottomBar
 import com.lntano.coredeck.ui.components.DeckNavigationRail
 import com.lntano.coredeck.ui.components.DeckTab
-import com.lntano.coredeck.ui.components.FloatingPillNavBar
 import com.lntano.coredeck.ui.components.PredictiveBackContainer
 import com.lntano.coredeck.ui.components.TerminalSheet
 import com.lntano.coredeck.ui.components.rememberDeckBackController
+import com.lntano.coredeck.ui.glass.CoreDeckBackdropHost
+import com.lntano.coredeck.ui.glass.LocalGravityLightState
+import com.lntano.coredeck.ui.glass.rememberGravityLightState
 import com.lntano.coredeck.ui.overview.OverviewScreen
 import com.lntano.coredeck.ui.settings.AboutScreen
 import com.lntano.coredeck.ui.settings.SettingsScreen
 import com.lntano.coredeck.ui.theme.CoreDeckTheme
+import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
 import com.lntano.coredeck.ui.tools.ToolsScreen
 import kotlinx.coroutines.launch
 
@@ -72,7 +77,10 @@ class MainActivity : AppCompatActivity() {
             CoreDeckTheme(
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor,
-                accentPaletteIndex = settings.accentPaletteIndex
+                accentPaletteIndex = settings.accentPaletteIndex,
+                designStyle = settings.designStyle,
+                glassMode = settings.glassMode,
+                gravityHighlight = settings.gravityHighlight
             ) {
                 CoreDeckRoot(app = app, settings = settings)
             }
@@ -100,6 +108,7 @@ private fun CoreDeckRoot(
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
     val isWideScreen = config.screenWidthDp >= 600
+    val appearance = LocalCoreDeckAppearance.current
 
     val navController = rememberDeckBackController<DeckRoute>(DeckRoute.Main)
     var activeTab by remember { mutableStateOf(DeckTab.OVERVIEW) }
@@ -108,6 +117,10 @@ private fun CoreDeckRoot(
     var env by remember { mutableStateOf(EnvSnapshot()) }
     var envLoading by remember { mutableStateOf(true) }
     val terminalState by app.terminalController.state.collectAsStateWithLifecycle()
+
+    val gravityLightState = rememberGravityLightState(
+        enabled = appearance.isGlassActive && appearance.gravityHighlightEnabled
+    )
 
     fun refreshEnv() {
         scope.launch {
@@ -121,93 +134,104 @@ private fun CoreDeckRoot(
         refreshEnv()
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground
-    ) {
-        PredictiveBackContainer(
-            controller = navController
-        ) { route ->
-            when (route) {
-                DeckRoute.Main -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                    ) {
-                        if (isWideScreen) {
-                            DeckNavigationRail(
-                                currentTab = activeTab,
-                                onSelect = { activeTab = it }
-                            )
-                        }
-
-                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                            tabStateHolder.SaveableStateProvider(activeTab.route) {
-                                when (activeTab) {
-                                    DeckTab.OVERVIEW -> OverviewScreen(
-                                        env = env,
-                                        isLoading = envLoading,
-                                        overviewRepo = app.overviewRepo,
-                                        onRefresh = ::refreshEnv,
-                                        onOpenSettings = {
-                                            navController.push(DeckRoute.Settings)
-                                        }
-                                    )
-
-                                    DeckTab.ADDONS -> AddonsScreen(
-                                        env = env,
-                                        addonRepo = app.addonRepo,
-                                        terminal = app.terminalController
-                                    )
-
-                                    DeckTab.ACCESS -> AccessScreen(
-                                        env = env,
-                                        accessRepo = app.accessRepo,
-                                        appMetaCache = app.appMetaCache
-                                    )
-
-                                    DeckTab.TOOLS -> ToolsScreen(
-                                        env = env,
-                                        settings = settings,
-                                        preferences = app.preferences,
-                                        slotRepo = app.slotRepo,
-                                        addonRepo = app.addonRepo,
-                                        cleanerRepo = app.cleanerRepo,
-                                        terminal = app.terminalController
-                                    )
-                                }
+    CompositionLocalProvider(LocalGravityLightState provides gravityLightState) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
+        ) {
+            PredictiveBackContainer(
+                controller = navController
+            ) { route ->
+                when (route) {
+                    DeckRoute.Main -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                        ) {
+                            if (isWideScreen) {
+                                DeckNavigationRail(
+                                    currentTab = activeTab,
+                                    onSelect = { activeTab = it }
+                                )
                             }
 
-                            // 悬浮底栏归属主页面宿主层，随底层页同步露出无二次闪烁
-                            if (!isWideScreen) {
-                                Box(modifier = Modifier.align(Alignment.BottomCenter)) {
-                                    FloatingPillNavBar(
-                                        currentTab = activeTab,
-                                        onSelect = { activeTab = it }
-                                    )
+                            // 主内容层与悬浮底栏保持同级兄弟关系；采样源由 ProgressiveBlurScaffold 仅挂载到滚动内容层
+                            CoreDeckBackdropHost(
+                                modifier = Modifier.weight(1f).fillMaxSize()
+                            ) { _ ->
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    tabStateHolder.SaveableStateProvider(activeTab.route) {
+                                        when (activeTab) {
+                                            DeckTab.OVERVIEW -> OverviewScreen(
+                                                env = env,
+                                                isLoading = envLoading,
+                                                overviewRepo = app.overviewRepo,
+                                                onRefresh = ::refreshEnv,
+                                                onOpenSettings = {
+                                                    navController.push(DeckRoute.Settings)
+                                                }
+                                            )
+
+                                            DeckTab.ADDONS -> AddonsScreen(
+                                                env = env,
+                                                addonRepo = app.addonRepo,
+                                                terminal = app.terminalController
+                                            )
+
+                                            DeckTab.ACCESS -> AccessScreen(
+                                                env = env,
+                                                accessRepo = app.accessRepo,
+                                                appMetaCache = app.appMetaCache
+                                            )
+
+                                            DeckTab.TOOLS -> ToolsScreen(
+                                                env = env,
+                                                settings = settings,
+                                                preferences = app.preferences,
+                                                slotRepo = app.slotRepo,
+                                                addonRepo = app.addonRepo,
+                                                cleanerRepo = app.cleanerRepo,
+                                                terminal = app.terminalController
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (!isWideScreen) {
+                                    Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                                        CoreDeckBottomBar(
+                                            currentTab = activeTab,
+                                            onSelect = { activeTab = it }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                DeckRoute.Settings -> {
-                    SettingsScreen(
-                        settings = settings,
-                        preferences = app.preferences,
-                        onBack = { navController.pop() },
-                        onOpenAbout = {
-                            navController.push(DeckRoute.About)
+                    DeckRoute.Settings -> {
+                        // 二级页使用独立背景宿主，绝不跨路由共享主页面 LayerBackdrop
+                        CoreDeckBackdropHost { _ ->
+                            SettingsScreen(
+                                settings = settings,
+                                preferences = app.preferences,
+                                onBack = { navController.pop() },
+                                onOpenAbout = {
+                                    navController.push(DeckRoute.About)
+                                }
+                            )
                         }
-                    )
-                }
+                    }
 
-                DeckRoute.About -> {
-                    AboutScreen(
-                        onBack = { navController.pop() }
-                    )
+                    DeckRoute.About -> {
+                        CoreDeckBackdropHost { _ ->
+                            AboutScreen(
+                                onBack = { navController.pop() }
+                            )
+                        }
+                    }
                 }
             }
         }

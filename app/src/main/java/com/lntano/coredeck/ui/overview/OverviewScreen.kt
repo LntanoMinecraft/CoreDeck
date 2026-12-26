@@ -30,12 +30,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,13 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.lntano.coredeck.R
 import com.lntano.coredeck.data.OverviewRepository
 import com.lntano.coredeck.domain.model.EnvSnapshot
@@ -61,6 +59,10 @@ import com.lntano.coredeck.ui.components.DeckConfirmDialog
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
 import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
+import com.lntano.coredeck.ui.glass.CoreDeckHairlineDivider
+import com.lntano.coredeck.ui.glass.CoreDeckSectionCard
+import com.lntano.coredeck.ui.glass.CoreDeckTopBar
+import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,21 +77,23 @@ fun OverviewScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val appearance = LocalCoreDeckAppearance.current
     var showPowerSheet by remember { mutableStateOf(false) }
     var pendingReboot by remember { mutableStateOf<RebootTarget?>(null) }
+
+    val isHeaderCollapsed by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 48
+        }
+    }
 
     ProgressiveBlurScaffold(
         listState = listState,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    },
+                CoreDeckTopBar(
+                    title = stringResource(R.string.app_name),
+                    isCollapsed = isHeaderCollapsed,
                     actions = {
                         if (env.privilegeGranted) {
                             IconButton(onClick = { showPowerSheet = true }) {
@@ -112,11 +116,7 @@ fun OverviewScreen(
                                 contentDescription = stringResource(R.string.action_settings)
                             )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent
-                    )
+                    }
                 )
                 if (isLoading) {
                     LinearProgressIndicator(
@@ -142,13 +142,9 @@ fun OverviewScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. 运行环境状态卡（直接展示运行时探测返回信息）
+            // 1. 运行环境状态卡（直接展示运行时探测返回信息，内容层纯实体材质）
             item(key = "overview_env", contentType = "env_card") {
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                CoreDeckSectionCard(largeCorner = true) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -192,20 +188,28 @@ fun OverviewScreen(
                                 value = env.backendLabel.ifBlank { stringResource(R.string.status_unknown) }
                             )
                             Spacer(modifier = Modifier.height(8.dp))
+                            CoreDeckHairlineDivider(startIndent = 0.dp)
+                            Spacer(modifier = Modifier.height(8.dp))
                             EnvInfoRow(
                                 label = stringResource(R.string.overview_version),
                                 value = env.backendVersion.ifBlank { stringResource(R.string.status_unknown) }
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            CoreDeckHairlineDivider(startIndent = 0.dp)
                             Spacer(modifier = Modifier.height(8.dp))
                             EnvInfoRow(
                                 label = stringResource(R.string.overview_slot),
                                 value = env.slotSuffix.ifBlank { stringResource(R.string.status_none) }
                             )
                             Spacer(modifier = Modifier.height(8.dp))
+                            CoreDeckHairlineDivider(startIndent = 0.dp)
+                            Spacer(modifier = Modifier.height(8.dp))
                             EnvInfoRow(
                                 label = stringResource(R.string.overview_selinux),
                                 value = env.selinuxState.ifBlank { stringResource(R.string.status_unknown) }
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            CoreDeckHairlineDivider(startIndent = 0.dp)
                             Spacer(modifier = Modifier.height(8.dp))
                             EnvInfoRow(
                                 label = stringResource(R.string.overview_user),
@@ -219,11 +223,7 @@ fun OverviewScreen(
             // 2. 条件显隐：策略联动卡
             if (env.privilegeGranted && env.linkageAvailable) {
                 item(key = "overview_policy", contentType = "policy_card") {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    CoreDeckSectionCard(emphasized = true) {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Text(
                                 text = stringResource(R.string.overview_policy_card),
@@ -297,11 +297,7 @@ fun OverviewScreen(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    CoreDeckSectionCard(emphasized = true) {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -351,12 +347,17 @@ fun OverviewScreen(
     }
 
     if (showPowerSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         ModalBottomSheet(
             onDismissRequest = { showPowerSheet = false },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+                alpha = if (appearance.isGlassActive) 0.94f else 1f
+            )
         ) {
             Column(
                 modifier = Modifier
@@ -372,34 +373,30 @@ fun OverviewScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                        PowerMenuRow(
-                            label = stringResource(R.string.overview_reboot_system),
-                            onClick = {
-                                showPowerSheet = false
-                                pendingReboot = RebootTarget.SYSTEM
-                            }
-                        )
-                        PowerMenuRow(
-                            label = stringResource(R.string.overview_reboot_to_bootloader),
-                            onClick = {
-                                showPowerSheet = false
-                                pendingReboot = RebootTarget.BOOTLOADER
-                            }
-                        )
-                        PowerMenuRow(
-                            label = stringResource(R.string.overview_reboot_to_recovery),
-                            onClick = {
-                                showPowerSheet = false
-                                pendingReboot = RebootTarget.RECOVERY
-                            }
-                        )
-                    }
+                CoreDeckSectionCard(emphasized = true) {
+                    PowerMenuRow(
+                        label = stringResource(R.string.overview_reboot_system),
+                        onClick = {
+                            showPowerSheet = false
+                            pendingReboot = RebootTarget.SYSTEM
+                        }
+                    )
+                    CoreDeckHairlineDivider(startIndent = 66.dp)
+                    PowerMenuRow(
+                        label = stringResource(R.string.overview_reboot_to_bootloader),
+                        onClick = {
+                            showPowerSheet = false
+                            pendingReboot = RebootTarget.BOOTLOADER
+                        }
+                    )
+                    CoreDeckHairlineDivider(startIndent = 66.dp)
+                    PowerMenuRow(
+                        label = stringResource(R.string.overview_reboot_to_recovery),
+                        onClick = {
+                            showPowerSheet = false
+                            pendingReboot = RebootTarget.RECOVERY
+                        }
+                    )
                 }
             }
         }

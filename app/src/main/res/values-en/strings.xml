@@ -204,6 +204,16 @@
     <string name="settings_dynamic_color">Dynamic color</string>
     <string name="settings_dynamic_color_desc">Match wallpaper colors (Android 12+)</string>
     <string name="settings_palette">Color palette</string>
+    <string name="settings_design_style">Interface style</string>
+    <string name="settings_style_md3">Material 3 Expressive</string>
+    <string name="settings_style_ios">iOS Style</string>
+    <string name="settings_glass_mode">Control surface</string>
+    <string name="settings_glass_solid">Solid</string>
+    <string name="settings_glass_prism">Prism Glass</string>
+    <string name="settings_glass_fluid">Fluid Glass</string>
+    <string name="settings_glass_mode_desc">Applied only to navigation and key controls with automatic performance and accessibility fallback</string>
+    <string name="settings_gravity_highlight">Gravity light highlight</string>
+    <string name="settings_gravity_highlight_desc">Shift glass rim highlights with device tilt</string>
     <string name="settings_about_entry">About CoreDeck</string>
 
     <string name="about_title">About</string>

@@ -4,6 +4,7 @@ import android.app.LocaleManager
 import android.os.Build
 import android.os.LocaleList
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -27,22 +28,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -59,14 +51,23 @@ import com.lntano.coredeck.R
 import com.lntano.coredeck.core.prefs.AppLanguage
 import com.lntano.coredeck.core.prefs.DeckPreferences
 import com.lntano.coredeck.core.prefs.DeckSettings
+import com.lntano.coredeck.core.prefs.GlassMaterialMode
 import com.lntano.coredeck.core.prefs.ThemeMode
+import com.lntano.coredeck.core.prefs.UiDesignStyle
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
 import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
+import com.lntano.coredeck.ui.glass.CoreDeckHairlineDivider
+import com.lntano.coredeck.ui.glass.CoreDeckSectionCard
+import com.lntano.coredeck.ui.glass.CoreDeckSectionHeader
+import com.lntano.coredeck.ui.glass.CoreDeckSlider
+import com.lntano.coredeck.ui.glass.CoreDeckSwitch
+import com.lntano.coredeck.ui.glass.CoreDeckTopBar
 import com.lntano.coredeck.ui.theme.BuiltInPalettes
+import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
+import com.lntano.coredeck.ui.theme.coreDeckShape
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: DeckSettings,
@@ -77,6 +78,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val appearance = LocalCoreDeckAppearance.current
 
     fun applyLocale(lang: AppLanguage) {
         val tag = when (lang) {
@@ -102,26 +104,10 @@ fun SettingsScreen(
     ProgressiveBlurScaffold(
         listState = listState,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+            CoreDeckTopBar(
+                title = stringResource(R.string.settings_title),
+                isSecondary = true,
+                onBack = onBack
             )
         }
     ) { topContentPadding ->
@@ -140,12 +126,8 @@ fun SettingsScreen(
         ) {
             // 1. 行为偏好
             item(key = "settings_behavior", contentType = "settings_card") {
-                SectionLabel(stringResource(R.string.settings_section_behavior))
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                CoreDeckSectionHeader(stringResource(R.string.settings_section_behavior))
+                CoreDeckSectionCard {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -163,13 +145,15 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            CoreDeckSwitch(
                                 checked = settings.defaultCleanDryRun,
                                 onCheckedChange = { enabled ->
                                     scope.launch { preferences.setDefaultCleanDryRun(enabled) }
                                 }
                             )
                         }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        CoreDeckHairlineDivider(startIndent = 0.dp)
                         Spacer(modifier = Modifier.height(14.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -186,7 +170,8 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Slider(
+                        Spacer(modifier = Modifier.height(4.dp))
+                        CoreDeckSlider(
                             value = settings.terminalFontSp.toFloat(),
                             onValueChange = { v ->
                                 scope.launch { preferences.setTerminalFontSp(v.roundToInt()) }
@@ -198,18 +183,92 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. 外观
+            // 2. 外观（三轴正交：风格 × 控制层材质 × 动态取色/色盘）
             item(key = "settings_appearance", contentType = "appearance_card") {
-                SectionLabel(stringResource(R.string.settings_section_appearance))
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                CoreDeckSectionHeader(stringResource(R.string.settings_section_appearance))
+                CoreDeckSectionCard {
                     Column(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.settings_design_style),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            DeckSegmentedPill(
+                                options = listOf(
+                                    stringResource(R.string.settings_style_md3),
+                                    stringResource(R.string.settings_style_ios)
+                                ),
+                                selectedIndex = settings.designStyle.ordinal,
+                                onSelect = { idx ->
+                                    scope.launch { preferences.setDesignStyle(UiDesignStyle.entries[idx]) }
+                                }
+                            )
+                        }
+
+                        CoreDeckHairlineDivider(startIndent = 0.dp)
+
+                        Column {
+                            Text(
+                                text = stringResource(R.string.settings_glass_mode),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.settings_glass_mode_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            DeckSegmentedPill(
+                                options = listOf(
+                                    stringResource(R.string.settings_glass_solid),
+                                    stringResource(R.string.settings_glass_prism),
+                                    stringResource(R.string.settings_glass_fluid)
+                                ),
+                                selectedIndex = settings.glassMode.ordinal,
+                                onSelect = { idx ->
+                                    scope.launch { preferences.setGlassMode(GlassMaterialMode.entries[idx]) }
+                                }
+                            )
+                        }
+
+                        AnimatedVisibility(visible = settings.glassMode != GlassMaterialMode.SOLID) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                CoreDeckHairlineDivider(startIndent = 0.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.settings_gravity_highlight),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.settings_gravity_highlight_desc),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    CoreDeckSwitch(
+                                        checked = settings.gravityHighlight,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch { preferences.setGravityHighlight(enabled) }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        CoreDeckHairlineDivider(startIndent = 0.dp)
+
                         Column {
                             Text(
                                 text = stringResource(R.string.settings_theme_mode),
@@ -229,6 +288,8 @@ fun SettingsScreen(
                                 }
                             )
                         }
+
+                        CoreDeckHairlineDivider(startIndent = 0.dp)
 
                         Column {
                             Text(
@@ -255,6 +316,7 @@ fun SettingsScreen(
                         }
 
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            CoreDeckHairlineDivider(startIndent = 0.dp)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -271,7 +333,7 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Switch(
+                                CoreDeckSwitch(
                                     checked = settings.dynamicColor,
                                     onCheckedChange = { enabled ->
                                         scope.launch { preferences.setDynamicColor(enabled) }
@@ -279,6 +341,8 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        CoreDeckHairlineDivider(startIndent = 0.dp)
 
                         Column {
                             Text(
@@ -343,12 +407,10 @@ fun SettingsScreen(
 
             // 3. 底部关于入口
             item(key = "settings_about", contentType = "about_entry") {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                CoreDeckSectionCard(
+                    emphasized = true,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(coreDeckShape(if (appearance.isIosStyle) 20.dp else 24.dp, appearance.isIosStyle))
                         .clickable(onClick = onOpenAbout)
                 ) {
                     Row(
@@ -383,14 +445,4 @@ fun SettingsScreen(
             }
         }
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
-    )
 }

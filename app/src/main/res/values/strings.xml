@@ -204,6 +204,16 @@
     <string name="settings_dynamic_color">动态取色</string>
     <string name="settings_dynamic_color_desc">随壁纸自动生成配色（Android 12+）</string>
     <string name="settings_palette">主题色盘</string>
+    <string name="settings_design_style">外观风格</string>
+    <string name="settings_style_md3">Material 3 Expressive</string>
+    <string name="settings_style_ios">iOS 风格</string>
+    <string name="settings_glass_mode">控制层材质</string>
+    <string name="settings_glass_solid">实体表面</string>
+    <string name="settings_glass_prism">棱镜液态</string>
+    <string name="settings_glass_fluid">融光液态</string>
+    <string name="settings_glass_mode_desc">仅作用于导航栏与核心交互控件，自动适配无障碍与性能策略</string>
+    <string name="settings_gravity_highlight">动态重力高光</string>
+    <string name="settings_gravity_highlight_desc">随设备倾角实时调整玻璃边缘高光</string>
     <string name="settings_about_entry">关于核匣</string>
 
     <string name="about_title">关于</string>
