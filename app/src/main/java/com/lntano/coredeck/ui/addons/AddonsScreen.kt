@@ -29,17 +29,19 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +64,6 @@ import com.lntano.coredeck.domain.model.BackendKind
 import com.lntano.coredeck.domain.model.EnvSnapshot
 import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
-import com.lntano.coredeck.ui.glass.CoreDeckButton
-import com.lntano.coredeck.ui.glass.CoreDeckSectionCard
-import com.lntano.coredeck.ui.glass.CoreDeckSwitch
-import com.lntano.coredeck.ui.glass.CoreDeckTopBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,12 +80,6 @@ fun AddonsScreen(
     val listState = rememberLazyListState()
     var addons by remember { mutableStateOf<List<AddonItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
-
-    val isHeaderCollapsed by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 48
-        }
-    }
 
     fun refresh() {
         if (!env.privilegeGranted) return
@@ -131,18 +124,24 @@ fun AddonsScreen(
         listState = listState,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                CoreDeckTopBar(
-                    title = stringResource(R.string.addons_title),
-                    isCollapsed = isHeaderCollapsed,
-                    titleBadge = if (addons.isNotEmpty()) {
-                        {
-                            StatusPill(
-                                text = stringResource(R.string.addons_count_fmt, addons.size),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.addons_title),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold
                             )
+                            if (addons.isNotEmpty()) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                StatusPill(
+                                    text = stringResource(R.string.addons_count_fmt, addons.size),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                    } else null,
+                    },
                     actions = {
                         IconButton(onClick = ::refresh, enabled = !loading) {
                             Icon(
@@ -150,7 +149,11 @@ fun AddonsScreen(
                                 contentDescription = stringResource(R.string.action_refresh)
                             )
                         }
-                    }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent
+                    )
                 )
 
                 if (loading) {
@@ -180,7 +183,7 @@ fun AddonsScreen(
         ) {
             // 顶部安装按钮
             item(key = "addons_install_btn", contentType = "install_button") {
-                CoreDeckButton(
+                Button(
                     onClick = {
                         if (env.backendKind != BackendKind.PRIMARY) {
                             Toast.makeText(
@@ -193,7 +196,7 @@ fun AddonsScreen(
                         }
                     },
                     enabled = env.privilegeGranted,
-                    isPrimary = true,
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -275,7 +278,11 @@ private fun AddonCard(
     onToggleRemove: (Boolean) -> Unit,
     onRunAction: () -> Unit
 ) {
-    CoreDeckSectionCard {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -302,7 +309,7 @@ private fun AddonCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                CoreDeckSwitch(
+                Switch(
                     checked = !item.disabled && !item.pendingRemove,
                     onCheckedChange = onToggleEnabled,
                     enabled = !item.pendingRemove

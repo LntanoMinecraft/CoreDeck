@@ -1,18 +1,14 @@
 package com.lntano.coredeck.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -36,18 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.lntano.coredeck.ui.glass.performDeckHaptic
-import com.lntano.coredeck.ui.theme.CoreDeckMotion
-import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
-import com.lntano.coredeck.ui.theme.coreDeckCapsuleShape
-import com.lntano.coredeck.ui.theme.coreDeckShape
 
-/** 无边框填充式搜索框（遵循双风格连续圆角规范，禁用 OutlinedTextField） */
+/** 无边框填充式搜索框（遵循 MD3 Expressive 规范，禁用 OutlinedTextField） */
 @Composable
 fun DeckSearchField(
     value: String,
@@ -55,20 +46,12 @@ fun DeckSearchField(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    val appearance = LocalCoreDeckAppearance.current
-    val shape = coreDeckShape(if (appearance.isIosStyle) 14.dp else 16.dp, appearance.isIosStyle)
-    val container = if (appearance.isIosStyle) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-
     TextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
-        shape = shape,
+        shape = RoundedCornerShape(16.dp),
         placeholder = {
             Text(
                 text = placeholder,
@@ -96,8 +79,8 @@ fun DeckSearchField(
             }
         },
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = container,
-            unfocusedContainerColor = container,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
@@ -106,11 +89,7 @@ fun DeckSearchField(
     )
 }
 
-/**
- * 双风格分段选择器：
- * - MD3E：全圆角主色胶囊切换（Effects 零过冲过渡）；
- * - iOS 风格：仿原生 UISegmentedControl（连续圆角凹槽 + 弹性水平滑动浮起滑块）。
- */
+/** 分段胶囊选择器 */
 @Composable
 fun DeckSegmentedPill(
     options: List<String>,
@@ -118,94 +97,7 @@ fun DeckSegmentedPill(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (options.isEmpty()) return
-    val appearance = LocalCoreDeckAppearance.current
-    val view = LocalView.current
-    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
-
-    if (appearance.isIosStyle) {
-        val outerShape = coreDeckShape(12.dp, continuous = true)
-        val thumbShape = coreDeckShape(9.dp, continuous = true)
-        val trackColor = if (appearance.darkTheme) {
-            Color(0xFF2C2C2E)
-        } else {
-            Color(0xFFE5E5EA)
-        }
-        val thumbColor = if (appearance.darkTheme) {
-            Color(0xFF636366)
-        } else {
-            Color.White
-        }
-        val pad = 3.dp
-
-        BoxWithConstraints(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(36.dp)
-                .clip(outerShape)
-                .background(trackColor)
-        ) {
-            val slotWidth = (maxWidth - pad * 2) / options.size
-            val offsetX by animateDpAsState(
-                targetValue = pad + slotWidth * safeIndex,
-                animationSpec = CoreDeckMotion.SpatialDpSpring,
-                label = "iosSegX"
-            )
-            Surface(
-                shape = thumbShape,
-                color = thumbColor,
-                shadowElevation = 2.dp,
-                tonalElevation = 0.dp,
-                modifier = Modifier
-                    .offset(x = offsetX, y = pad)
-                    .size(width = slotWidth, height = 30.dp)
-            ) {}
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .padding(pad),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                options.forEachIndexed { index, label ->
-                    val selected = index == safeIndex
-                    val fgColor by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = CoreDeckMotion.EffectsColorSpring,
-                        label = "iosSegFg"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(30.dp)
-                            .clip(thumbShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                if (!selected) view.performDeckHaptic(strong = false)
-                                onSelect(index)
-                            }
-                            .padding(horizontal = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = fgColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
-
-    val capsule = coreDeckCapsuleShape(false)
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -215,30 +107,27 @@ fun DeckSegmentedPill(
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         options.forEachIndexed { index, label ->
-            val selected = index == safeIndex
-            val bgColor by animateColorAsState(
+            val selected = index == selectedIndex
+            val bgColorState = animateColorAsState(
                 targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                animationSpec = CoreDeckMotion.EffectsColorSpring,
+                animationSpec = effectsSpec,
                 label = "segBg"
             )
             val fgColor by animateColorAsState(
                 targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                animationSpec = CoreDeckMotion.EffectsColorSpring,
+                animationSpec = effectsSpec,
                 label = "segFg"
             )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 38.dp)
-                    .clip(capsule)
-                    .background(bgColor)
+                    .clip(CircleShape)
+                    .drawBehind { drawRect(bgColorState.value) }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) {
-                        if (!selected) view.performDeckHaptic(strong = false)
-                        onSelect(index)
-                    }
+                    ) { onSelect(index) }
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -262,10 +151,9 @@ fun StatusPill(
     contentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val appearance = LocalCoreDeckAppearance.current
     Surface(
         modifier = modifier,
-        shape = coreDeckCapsuleShape(appearance.isIosStyle),
+        shape = CircleShape,
         color = containerColor,
         tonalElevation = 0.dp
     ) {
@@ -280,7 +168,7 @@ fun StatusPill(
     }
 }
 
-/** 无描边二次确认对话框（iOS 风格使用连续圆角与分组弹窗色） */
+/** 28dp 大圆角无描边二次确认对话框 */
 @Composable
 fun DeckConfirmDialog(
     title: String,
@@ -291,11 +179,9 @@ fun DeckConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val appearance = LocalCoreDeckAppearance.current
-    val shape = coreDeckShape(if (appearance.isIosStyle) 26.dp else 28.dp, appearance.isIosStyle)
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = shape,
+        shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(

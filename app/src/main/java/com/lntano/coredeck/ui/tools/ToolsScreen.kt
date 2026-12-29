@@ -26,18 +26,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -74,13 +78,6 @@ import com.lntano.coredeck.ui.components.DeckConfirmDialog
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
 import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
-import com.lntano.coredeck.ui.glass.CoreDeckButton
-import com.lntano.coredeck.ui.glass.CoreDeckHairlineDivider
-import com.lntano.coredeck.ui.glass.CoreDeckSectionCard
-import com.lntano.coredeck.ui.glass.CoreDeckSectionHeader
-import com.lntano.coredeck.ui.glass.CoreDeckTopBar
-import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
-import com.lntano.coredeck.ui.theme.coreDeckShape
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -103,13 +100,6 @@ fun ToolsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val appearance = LocalCoreDeckAppearance.current
-
-    val isHeaderCollapsed by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 48
-        }
-    }
 
     var pendingSlotDialog by remember { mutableStateOf<SlotConfirmKind?>(null) }
     var showGuardPicker by remember { mutableStateOf(false) }
@@ -182,9 +172,18 @@ fun ToolsScreen(
     ProgressiveBlurScaffold(
         listState = listState,
         topBar = {
-            CoreDeckTopBar(
-                title = stringResource(R.string.tools_title),
-                isCollapsed = isHeaderCollapsed
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.tools_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent
+                )
             )
         }
     ) { topContentPadding ->
@@ -203,10 +202,20 @@ fun ToolsScreen(
         ) {
             // 分区 1：槽位与镜像维护
             item(key = "tools_slot_section", contentType = "slot_section") {
-                CoreDeckSectionHeader(stringResource(R.string.tools_section_slot))
+                Text(
+                    text = stringResource(R.string.tools_section_slot),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
 
                 if (!env.privilegeGranted || env.backendKind != BackendKind.PRIMARY || !env.imageToolAvailable) {
-                    CoreDeckSectionCard {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
                             text = stringResource(
                                 if (!env.privilegeGranted) R.string.overview_priv_guide
@@ -218,26 +227,27 @@ fun ToolsScreen(
                         )
                     }
                 } else {
-                    CoreDeckSectionCard {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Column(modifier = Modifier.padding(vertical = 4.dp)) {
                             ToolActionRow(
                                 title = stringResource(R.string.tools_slot_inactive),
                                 subtitle = stringResource(R.string.tools_slot_inactive_desc),
                                 onClick = { pendingSlotDialog = SlotConfirmKind.INACTIVE }
                             )
-                            CoreDeckHairlineDivider(startIndent = 18.dp)
                             ToolActionRow(
                                 title = stringResource(R.string.tools_slot_current),
                                 subtitle = stringResource(R.string.tools_slot_current_desc),
                                 onClick = { pendingSlotDialog = SlotConfirmKind.CURRENT }
                             )
-                            CoreDeckHairlineDivider(startIndent = 18.dp)
                             ToolActionRow(
                                 title = stringResource(R.string.tools_slot_local_img),
                                 subtitle = stringResource(R.string.tools_slot_local_img_desc),
                                 onClick = { imgPicker.launch(arrayOf("*/*")) }
                             )
-                            CoreDeckHairlineDivider(startIndent = 18.dp)
                             ToolActionRow(
                                 title = stringResource(R.string.tools_slot_restore),
                                 subtitle = stringResource(R.string.tools_slot_restore_desc),
@@ -249,8 +259,12 @@ fun ToolsScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // OTA 护航清单卡片（内容层纯实体材质，仅按钮走 CoreDeckButton）
-                    CoreDeckSectionCard(emphasized = true) {
+                    // OTA 护航清单卡片
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Row(
                                 modifier = Modifier
@@ -295,7 +309,7 @@ fun ToolsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                CoreDeckButton(
+                                FilledTonalButton(
                                     onClick = {
                                         scope.launch {
                                             val all = addonRepo.listAddons()
@@ -318,12 +332,11 @@ fun ToolsScreen(
                                         }
                                     },
                                     enabled = settings.otaGuardIds.isNotEmpty(),
-                                    isPrimary = false,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(stringResource(R.string.tools_ota_guard_disable))
                                 }
-                                CoreDeckButton(
+                                Button(
                                     onClick = {
                                         val phase = env.snapshotStatus?.phase
                                         if (phase == SnapshotPhase.INITIATED || phase == SnapshotPhase.MERGING) {
@@ -333,7 +346,6 @@ fun ToolsScreen(
                                         }
                                     },
                                     enabled = settings.otaSuspendedIds.isNotEmpty(),
-                                    isPrimary = true,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(stringResource(R.string.tools_ota_guard_restore))
@@ -346,9 +358,19 @@ fun ToolsScreen(
 
             // 分区 2：系统缓存安全清理
             item(key = "tools_clean_section", contentType = "clean_section") {
-                CoreDeckSectionHeader(stringResource(R.string.tools_section_clean))
+                Text(
+                    text = stringResource(R.string.tools_section_clean),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
 
-                CoreDeckSectionCard {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         val isDryRun = cleanModeIdx == 0
                         DeckSegmentedPill(
@@ -368,7 +390,7 @@ fun ToolsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        CoreDeckButton(
+                        Button(
                             onClick = {
                                 if (isDryRun) {
                                     executeClean(dryRun = true)
@@ -377,7 +399,7 @@ fun ToolsScreen(
                                 }
                             },
                             enabled = env.privilegeGranted,
-                            isPrimary = true,
+                            shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -395,7 +417,11 @@ fun ToolsScreen(
             // 最近一次缓存清理统计卡
             lastCleanSummary?.let { summary ->
                 item(key = "tools_clean_summary", contentType = "clean_summary") {
-                    CoreDeckSectionCard(emphasized = true) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -423,19 +449,16 @@ fun ToolsScreen(
                                 MetricTile(
                                     label = stringResource(R.string.tools_clean_freed),
                                     value = String.format(Locale.US, "%.1f MB", summary.freedMb),
-                                    continuous = appearance.isIosStyle,
                                     modifier = Modifier.weight(1f)
                                 )
                                 MetricTile(
                                     label = stringResource(R.string.tools_clean_dirs),
                                     value = summary.cacheDirs.toString(),
-                                    continuous = appearance.isIosStyle,
                                     modifier = Modifier.weight(1f)
                                 )
                                 MetricTile(
                                     label = stringResource(R.string.tools_clean_items),
                                     value = summary.cacheItems.toString(),
-                                    continuous = appearance.isIosStyle,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -447,19 +470,16 @@ fun ToolsScreen(
                                 MetricTile(
                                     label = stringResource(R.string.tools_clean_old),
                                     value = summary.oldItems.toString(),
-                                    continuous = appearance.isIosStyle,
                                     modifier = Modifier.weight(1f)
                                 )
                                 MetricTile(
                                     label = stringResource(R.string.tools_clean_locked),
                                     value = summary.skippedLocked.toString(),
-                                    continuous = appearance.isIosStyle,
                                     modifier = Modifier.weight(1f)
                                 )
                                 MetricTile(
                                     label = stringResource(R.string.tools_clean_failed),
                                     value = summary.failedCount.toString(),
-                                    continuous = appearance.isIosStyle,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -605,12 +625,11 @@ private fun ToolActionRow(
 private fun MetricTile(
     label: String,
     value: String,
-    continuous: Boolean,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
-            .clip(coreDeckShape(16.dp, continuous))
+            .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -646,7 +665,6 @@ private fun OtaGuardPickerSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
     val pickerListState = rememberLazyListState()
-    val appearance = LocalCoreDeckAppearance.current
     val checked = remember {
         mutableStateMapOf<String, Boolean>().apply {
             initialSelected.forEach { put(it, true) }
@@ -663,9 +681,7 @@ private fun OtaGuardPickerSheet(
         sheetGesturesEnabled = false,
         dragHandle = null,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
-            alpha = if (appearance.isGlassActive) 0.94f else 1f
-        )
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -719,7 +735,7 @@ private fun OtaGuardPickerSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(coreDeckShape(16.dp, appearance.isIosStyle))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
                                 .clickable { checked[mod.id] = !isChecked }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -750,9 +766,9 @@ private fun OtaGuardPickerSheet(
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))
-            CoreDeckButton(
+            Button(
                 onClick = { onConfirm(checked.filter { it.value }.keys.toSet()) },
-                isPrimary = true,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)

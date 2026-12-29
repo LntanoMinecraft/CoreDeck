@@ -6,9 +6,9 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -74,7 +73,6 @@ import com.lntano.coredeck.core.terminal.AnsiParser
 import com.lntano.coredeck.core.terminal.TerminalController
 import com.lntano.coredeck.core.terminal.TerminalStatus
 import com.lntano.coredeck.core.terminal.TerminalUiState
-import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +93,6 @@ fun TerminalSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
-    val appearance = LocalCoreDeckAppearance.current
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
@@ -156,7 +153,7 @@ fun TerminalSheet(
 
     val targetHeight by animateDpAsState(
         targetValue = if (state.expanded) (config.screenHeightDp * 0.90f).dp else (config.screenHeightDp * 0.56f).dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "termHeight"
     )
 
@@ -166,9 +163,7 @@ fun TerminalSheet(
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
-            alpha = if (appearance.isGlassActive) 0.94f else 1f
-        ),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = null
     ) {
         Column(
@@ -294,6 +289,8 @@ fun TerminalSheet(
                 // 手动下滑回看历史后出现回底悬浮按钮
                 androidx.compose.animation.AnimatedVisibility(
                     visible = !autoFollow && state.lines.isNotEmpty(),
+                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(12.dp)

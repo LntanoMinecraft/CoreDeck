@@ -3,7 +3,11 @@ package com.lntano.coredeck.ui.access
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,7 +37,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -47,12 +50,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -64,6 +69,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -86,15 +93,8 @@ import com.lntano.coredeck.ui.components.DeckSearchField
 import com.lntano.coredeck.ui.components.DeckSegmentedPill
 import com.lntano.coredeck.ui.components.ProgressiveBlurScaffold
 import com.lntano.coredeck.ui.components.StatusPill
-import com.lntano.coredeck.ui.glass.CoreDeckButton
-import com.lntano.coredeck.ui.glass.CoreDeckSectionCard
-import com.lntano.coredeck.ui.glass.CoreDeckSwitch
-import com.lntano.coredeck.ui.glass.CoreDeckTopBar
-import com.lntano.coredeck.ui.theme.LocalCoreDeckAppearance
-import com.lntano.coredeck.ui.theme.coreDeckShape
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccessScreen(
     env: EnvSnapshot,
@@ -141,19 +141,19 @@ fun AccessScreen(
     }
 
     val activeListState = if (activeSegment == 0) policyListState else exclusionListState
-    val isHeaderCollapsed by remember(activeListState) {
-        derivedStateOf {
-            activeListState.firstVisibleItemIndex > 0 || activeListState.firstVisibleItemScrollOffset > 48
-        }
-    }
 
     ProgressiveBlurScaffold(
         listState = activeListState,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                CoreDeckTopBar(
-                    title = stringResource(R.string.access_title),
-                    isCollapsed = isHeaderCollapsed,
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.access_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
                     actions = {
                         IconButton(
                             onClick = { refreshAll(fetchTimes = true) },
@@ -161,7 +161,11 @@ fun AccessScreen(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.action_refresh))
                         }
-                    }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent
+                    )
                 )
 
                 if (env.privilegeGranted && env.backendKind == BackendKind.PRIMARY) {
@@ -511,7 +515,7 @@ private fun PolicyPane(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        CoreDeckSwitch(
+                        Switch(
                             checked = row.isGranted,
                             onCheckedChange = { checked ->
                                 onToggle(row.uid, row.packageName, checked)
@@ -560,7 +564,11 @@ private fun ExclusionPane(
     ) {
         // 总开关卡片
         item(key = "exclusion_master", contentType = "exclusion_master") {
-            CoreDeckSectionCard(emphasized = true) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -577,7 +585,7 @@ private fun ExclusionPane(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    CoreDeckSwitch(checked = enabled, onCheckedChange = onToggleMaster)
+                    Switch(checked = enabled, onCheckedChange = onToggleMaster)
                 }
             }
         }
@@ -588,9 +596,9 @@ private fun ExclusionPane(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                CoreDeckButton(
+                Button(
                     onClick = { showAddSheet = true },
-                    isPrimary = true,
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -646,12 +654,18 @@ private fun ExclusionPane(
                 val expanded = expandedSet[group.packageName] == true
                 val checked = selectedPkgs[group.packageName] == true
 
+                val motionScheme = MaterialTheme.motionScheme
+                val chevronRotation = animateFloatAsState(
+                    targetValue = if (expanded) 180f else 0f,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                    label = "exclChevron"
+                )
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animateContentSize(spring(dampingRatio = 0.72f, stiffness = 380f))
+                        .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())
                 ) {
                     Column {
                         Row(
@@ -689,14 +703,20 @@ private fun ExclusionPane(
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Icon(
-                                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 4.dp)
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .graphicsLayer { rotationZ = chevronRotation.value }
                             )
                         }
 
-                        AnimatedVisibility(visible = expanded) {
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.fastEffectsSpec()),
+                            exit = shrinkVertically(motionScheme.defaultSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec())
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -786,7 +806,6 @@ private fun ExclusionAddSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
     val pickerListState = rememberLazyListState()
-    val appearance = LocalCoreDeckAppearance.current
     var search by remember { mutableStateOf("") }
     var scopeUserOnly by remember { mutableStateOf(true) }
     var modeWithRunning by remember { mutableStateOf(false) }
@@ -816,9 +835,7 @@ private fun ExclusionAddSheet(
         sheetGesturesEnabled = false,
         dragHandle = null,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
-            alpha = if (appearance.isGlassActive) 0.94f else 1f
-        )
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
