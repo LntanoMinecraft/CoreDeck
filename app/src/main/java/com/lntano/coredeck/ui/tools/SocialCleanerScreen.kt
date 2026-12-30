@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lntano.coredeck.R
+import com.lntano.coredeck.core.log.CoreDeckLogger
 import com.lntano.coredeck.core.terminal.TerminalController
 import com.lntano.coredeck.data.SocialCleanerEngine
 import com.lntano.coredeck.domain.model.EnvSnapshot
@@ -72,11 +74,13 @@ private data class CategoryCopy(
 fun SocialCleanerScreen(
     env: EnvSnapshot,
     socialCleanerEngine: SocialCleanerEngine,
+    logger: CoreDeckLogger,
     terminal: TerminalController,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenAppLogs: () -> Unit
 ) {
     val viewModel: SocialCleanerViewModel = viewModel(
-        factory = SocialCleanerViewModel.factory(socialCleanerEngine)
+        factory = SocialCleanerViewModel.factory(socialCleanerEngine, logger)
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -204,7 +208,11 @@ fun SocialCleanerScreen(
                                         fontFeatureSettings = "tnum"
                                     ),
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = if (uiState.scanFailed) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
                                 )
                                 uiState.lastSummary?.let { last ->
                                     Spacer(modifier = Modifier.height(10.dp))
@@ -218,6 +226,39 @@ fun SocialCleanerScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    // 扫描失败显式错误卡（附查看日志与重试入口，绝不伪装成未安装 + 0 B）
+                    if (uiState.scanFailed) {
+                        item(key = "social_scan_error", contentType = "error_card") {
+                            SocialDiagnosticCard(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                title = stringResource(R.string.social_clean_error_title),
+                                detail = uiState.scanErrorReason.orEmpty(),
+                                hint = stringResource(R.string.social_clean_error_hint),
+                                logsLabel = stringResource(R.string.social_clean_action_view_logs),
+                                retryLabel = stringResource(R.string.action_retry),
+                                retryEnabled = env.privilegeGranted && !uiState.isScanning,
+                                onViewLogs = onOpenAppLogs,
+                                onRetry = { viewModel.scan() }
+                            )
+                        }
+                    } else if (uiState.mountIsolatedWarning) {
+                        item(key = "social_mount_isolated", contentType = "warn_card") {
+                            SocialDiagnosticCard(
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                title = stringResource(R.string.social_clean_isolated_title),
+                                detail = stringResource(R.string.social_clean_isolated_desc),
+                                hint = "",
+                                logsLabel = stringResource(R.string.social_clean_action_view_logs),
+                                retryLabel = stringResource(R.string.action_retry),
+                                retryEnabled = env.privilegeGranted && !uiState.isScanning,
+                                onViewLogs = onOpenAppLogs,
+                                onRetry = { viewModel.scan() }
+                            )
                         }
                     }
 
@@ -510,4 +551,91 @@ private fun categoryCopy(category: SocialCleanCategory): CategoryCopy = when (ca
         tagRes = R.string.social_tag_keep,
         isCautionTag = true
     )
+}
+
+@Composable
+private fun SocialDiagnosticCard(
+    containerColor: Color,
+    contentColor: Color,
+    title: String,
+    detail: String,
+    hint: String,
+    logsLabel: String,
+    retryLabel: String,
+    retryEnabled: Boolean,
+    onViewLogs: () -> Unit,
+    onRetry: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = contentColor
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = contentColor
+                )
+            }
+            if (detail.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentColor
+                )
+            }
+            if (hint.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onViewLogs,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = logsLabel,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Button(
+                    onClick = onRetry,
+                    enabled = retryEnabled,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = retryLabel,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
 }

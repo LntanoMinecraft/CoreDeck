@@ -90,7 +90,7 @@ class OverviewRepository(
             fi
         """.trimIndent()
 
-        val res = shell.exec(CommandSpec(probeScript, timeoutMs = 12_000L))
+        val res = shell.exec(CommandSpec(probeScript, timeoutMs = 12_000L, label = "overview.probe"))
         if (res.timedOut) return EnvSnapshot(privilegeGranted = false)
 
         val kv = HashMap<String, String>()
@@ -161,7 +161,7 @@ class OverviewRepository(
             LinkagePolicy.UNKNOWN -> return false
         }
         val cmd = "${ShellEscaper.quote(BackendTokens.znBin)} ${BackendTokens.znPolicyCmd} $value"
-        val res = shell.exec(CommandSpec(cmd, timeoutMs = 10_000L))
+        val res = shell.exec(CommandSpec(cmd, timeoutMs = 10_000L, label = "overview.linkage_policy"))
         return res.isSuccess
     }
 
@@ -171,6 +171,6 @@ class OverviewRepository(
             RebootTarget.BOOTLOADER -> "reboot bootloader"
             RebootTarget.RECOVERY -> "reboot recovery"
         }
-        return shell.exec(CommandSpec(cmd, timeoutMs = 10_000L)).isSuccess
+        return shell.exec(CommandSpec(cmd, timeoutMs = 10_000L, label = "overview.reboot")).isSuccess
     }
 }

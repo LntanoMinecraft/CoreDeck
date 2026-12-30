@@ -27,9 +27,12 @@ internal object BackendTokens {
 
     val ksuDir: String get() = j(adbRoot, "/k", "su/bin")
     val ksuBin: String get() = j("k", "sud")
+    val ksuBusyboxPath: String get() = j(ksuDir, "/busy", "box")
     val apDir: String get() = j(adbRoot, "/a", "p/bin")
     val apBin: String get() = j("a", "pd")
+    val apBusyboxPath: String get() = j(apDir, "/busy", "box")
 
+    val argMountMaster: String get() = j("--mo", "unt-mas", "ter")
     val argSql: String get() = j("--sq", "lite")
     val argDeny: String get() = j("--de", "ny", "list")
     val argInstallMod: String get() = j("--inst", "all-mod", "ule")

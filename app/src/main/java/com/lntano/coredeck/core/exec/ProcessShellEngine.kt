@@ -1,5 +1,6 @@
 package com.lntano.coredeck.core.exec
 
+import com.lntano.coredeck.core.log.CoreDeckLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,16 +22,41 @@ import java.io.BufferedWriter
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.util.ArrayDeque
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 双通道 Shell 执行引擎：
  * 1) 短命令通道：懒创建常驻会话，Mutex 串行 + UUID 哨兵行 + 60 秒空闲自动释放。
  * 2) 长任务流式通道：每次启动独立隔离进程，并发读取双流并在取消时强制销毁。
+ * 3) 全局挂载命名空间：启动前自动探测并缓存 MOUNT_MASTER -> NSENTER -> PLAIN，绕过 AppDataIsolation。
  */
 class ProcessShellEngine(
-    private val idleTimeoutMs: Long = DEFAULT_IDLE_TIMEOUT_MS
+    private val idleTimeoutMs: Long = DEFAULT_IDLE_TIMEOUT_MS,
+    private val logger: CoreDeckLogger? = null
 ) : ShellEngine {
+
+    private enum class LaunchMode {
+        MOUNT_MASTER,
+        NSENTER,
+        PLAIN
+    }
+
+    private data class ProbeOutcome(
+        val uid: String = "",
+        val selfNs: String = "",
+        val initNs: String = "",
+        val error: String = "",
+        val ioUnavailable: Boolean = false
+    ) {
+        val isGlobalNamespace: Boolean
+            get() = uid == "0" && (initNs.isEmpty() || selfNs == initNs)
+    }
+
+    private val probeMutex = Mutex()
+    @Volatile
+    private var cachedLaunchMode: LaunchMode? = null
 
     private val sessionMutex = Mutex()
     private val idleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -38,7 +64,13 @@ class ProcessShellEngine(
     private var session: PersistentSession? = null
 
     override suspend fun checkPrivilege(): PrivilegeState = withContext(Dispatchers.IO) {
-        val result = exec(CommandSpec("id -u", timeoutMs = 10_000L))
+        val result = exec(
+            CommandSpec(
+                script = "id -u",
+                timeoutMs = 10_000L,
+                label = "shell.check_privilege"
+            )
+        )
         if (result.timedOut) return@withContext PrivilegeState.DENIED
         val uid = result.stdout.trim()
         when {
@@ -50,10 +82,14 @@ class ProcessShellEngine(
     }
 
     override suspend fun exec(spec: CommandSpec): ShellResult = withContext(Dispatchers.IO) {
-        sessionMutex.withLock {
+        val startNs = System.nanoTime()
+        val mode = resolveLaunchMode()
+        val tagLabel = spec.label.ifBlank { summarizeScript(spec.script) }
+
+        val finalResult = sessionMutex.withLock {
             cancelIdleTimer()
             val active = try {
-                ensureSessionLocked()
+                ensureSessionLocked(mode)
             } catch (e: IOException) {
                 return@withLock ShellResult(
                     exitCode = 127,
@@ -108,16 +144,62 @@ class ProcessShellEngine(
                     timedOut = true
                 )
             } else {
-                scheduleIdleClose()
+                // stdout EOF 表示常驻子进程异常退出，立即回收避免后续复用到死会话
+                if (result.exitCode == -1) {
+                    destroySessionLocked()
+                } else {
+                    scheduleIdleClose()
+                }
                 result
             }
         }
+
+        val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+        val detail = buildExecDetail(mode, spec.script, finalResult)
+        val timeoutTag = if (finalResult.timedOut) " (timeout)" else ""
+        logger?.shell(
+            summary = "[$tagLabel] rc=${finalResult.exitCode}$timeoutTag · ${durationMs}ms",
+            detail = detail,
+            exitCode = finalResult.exitCode,
+            durationMs = durationMs,
+            isError = !finalResult.isSuccess
+        )
+        finalResult
     }
 
     override fun stream(spec: CommandSpec): Flow<ExecEvent> = channelFlow {
+        val startNs = System.nanoTime()
+        val tagLabel = spec.label.ifBlank { summarizeScript(spec.script) }
+        val mode = resolveLaunchMode()
+        val logged = AtomicBoolean(false)
+        val errRing = ArrayDeque<String>(STREAM_ERR_TAIL_LINES)
+        val outRing = ArrayDeque<String>(STREAM_OUT_TAIL_LINES)
+
+        fun recordTail(ring: ArrayDeque<String>, maxLines: Int, line: String) {
+            synchronized(ring) {
+                if (ring.size >= maxLines) ring.removeFirst()
+                ring.addLast(line)
+            }
+        }
+
+        fun snapshotTail(ring: ArrayDeque<String>, maxChars: Int): String {
+            val joined = synchronized(ring) { ring.joinToString("\n") }
+            return if (joined.length > maxChars) joined.takeLast(maxChars) else joined
+        }
+
         val process = try {
-            startPrivilegedProcess()
+            startPrivilegedProcess(mode)
         } catch (e: IOException) {
+            val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+            if (logged.compareAndSet(false, true)) {
+                logger?.shell(
+                    summary = "[$tagLabel] rc=127 (init failed) · ${durationMs}ms",
+                    detail = "mode=${mode.name}\ncmd=${previewScript(spec.script)}\nerr=${e.message ?: "exec unavailable"}",
+                    exitCode = 127,
+                    durationMs = durationMs,
+                    isError = true
+                )
+            }
             send(ExecEvent.Stderr(e.message ?: "exec unavailable"))
             send(ExecEvent.Exit(127))
             return@channelFlow
@@ -143,6 +225,7 @@ class ProcessShellEngine(
             BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { r ->
                 var line = r.readLine()
                 while (line != null && isActive) {
+                    recordTail(outRing, STREAM_OUT_TAIL_LINES, line)
                     send(ExecEvent.Stdout(line))
                     line = r.readLine()
                 }
@@ -153,6 +236,7 @@ class ProcessShellEngine(
             BufferedReader(InputStreamReader(process.errorStream, Charsets.UTF_8)).use { r ->
                 var line = r.readLine()
                 while (line != null && isActive) {
+                    recordTail(errRing, STREAM_ERR_TAIL_LINES, line)
                     send(ExecEvent.Stderr(line))
                     line = r.readLine()
                 }
@@ -166,9 +250,40 @@ class ProcessShellEngine(
             errJob.join()
             code
         }
+        val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+        if (logged.compareAndSet(false, true)) {
+            val detail = buildStreamDetail(
+                mode = mode,
+                script = spec.script,
+                errTail = snapshotTail(errRing, MAX_STDERR_LOG_CHARS),
+                outTail = if (exitCode != 0) snapshotTail(outRing, MAX_STDOUT_LOG_CHARS) else ""
+            )
+            logger?.shell(
+                summary = "[$tagLabel] stream rc=$exitCode · ${durationMs}ms",
+                detail = detail,
+                exitCode = exitCode,
+                durationMs = durationMs,
+                isError = exitCode != 0
+            )
+        }
         send(ExecEvent.Exit(exitCode))
 
         awaitClose {
+            if (logged.compareAndSet(false, true)) {
+                val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+                logger?.shell(
+                    summary = "[$tagLabel] stream cancelled · ${durationMs}ms",
+                    detail = buildStreamDetail(
+                        mode = mode,
+                        script = spec.script,
+                        errTail = snapshotTail(errRing, MAX_STDERR_LOG_CHARS),
+                        outTail = ""
+                    ),
+                    exitCode = -1,
+                    durationMs = durationMs,
+                    isError = false
+                )
+            }
             writerJob.cancel()
             outJob.cancel()
             errJob.cancel()
@@ -185,20 +300,152 @@ class ProcessShellEngine(
         }
     }
 
-    private fun startPrivilegedProcess(): Process {
-        val pb = ProcessBuilder(BackendTokens.elevBin)
-        pb.redirectErrorStream(false)
-        return pb.start()
+    private suspend fun resolveLaunchMode(): LaunchMode {
+        cachedLaunchMode?.let { return it }
+        return probeMutex.withLock {
+            cachedLaunchMode?.let { return@withLock it }
+
+            val mmOutcome = probeMode(LaunchMode.MOUNT_MASTER)
+            if (mmOutcome.ioUnavailable) {
+                return@withLock LaunchMode.PLAIN
+            }
+            if (mmOutcome.isGlobalNamespace) {
+                cachedLaunchMode = LaunchMode.MOUNT_MASTER
+                logger?.info(
+                    CoreDeckLogger.TAG_SHELL,
+                    "Global mount namespace enabled (MOUNT_MASTER)",
+                    "selfNs=${mmOutcome.selfNs} initNs=${mmOutcome.initNs}"
+                )
+                return@withLock LaunchMode.MOUNT_MASTER
+            }
+
+            val nsOutcome = probeMode(LaunchMode.NSENTER)
+            if (nsOutcome.isGlobalNamespace) {
+                cachedLaunchMode = LaunchMode.NSENTER
+                logger?.info(
+                    CoreDeckLogger.TAG_SHELL,
+                    "Global mount namespace enabled (NSENTER)",
+                    "selfNs=${nsOutcome.selfNs} initNs=${nsOutcome.initNs}"
+                )
+                return@withLock LaunchMode.NSENTER
+            }
+
+            val plainOutcome = if (mmOutcome.uid == "0" || nsOutcome.uid == "0") {
+                mmOutcome
+            } else {
+                probeMode(LaunchMode.PLAIN)
+            }
+
+            if (plainOutcome.uid == "0") {
+                cachedLaunchMode = LaunchMode.PLAIN
+                logger?.warn(
+                    CoreDeckLogger.TAG_SHELL,
+                    "Fallback to inherited mount namespace (PLAIN)",
+                    "mountMaster=(uid=${mmOutcome.uid}, self=${mmOutcome.selfNs}, init=${mmOutcome.initNs}, err=${mmOutcome.error}) " +
+                        "nsenter=(uid=${nsOutcome.uid}, self=${nsOutcome.selfNs}, init=${nsOutcome.initNs}, err=${nsOutcome.error})"
+                )
+            }
+            // 未授权（uid != 0）时严禁缓存，确保授权后可重新探测全局命名空间
+            LaunchMode.PLAIN
+        }
     }
 
-    private fun ensureSessionLocked(): PersistentSession {
+    private suspend fun probeMode(mode: LaunchMode): ProbeOutcome = withContext(Dispatchers.IO) {
+        val process = try {
+            startPrivilegedProcess(mode)
+        } catch (e: IOException) {
+            return@withContext ProbeOutcome(
+                error = e.message ?: "io unavailable",
+                ioUnavailable = true
+            )
+        }
+
+        val outcome = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+            try {
+                BufferedWriter(OutputStreamWriter(process.outputStream, Charsets.UTF_8)).use { w ->
+                    w.write(
+                        "printf 'UID=%s\\nSELF_NS=%s\\nINIT_NS=%s\\n' " +
+                            "\"\$(id -u 2>/dev/null)\" " +
+                            "\"\$(readlink /proc/self/ns/mnt 2>/dev/null)\" " +
+                            "\"\$(readlink /proc/1/ns/mnt 2>/dev/null)\""
+                    )
+                    w.newLine()
+                    w.write("exit 0")
+                    w.newLine()
+                    w.flush()
+                }
+                coroutineScope {
+                    val outDeferred = async(Dispatchers.IO) {
+                        BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use {
+                            it.readText()
+                        }
+                    }
+                    val errDeferred = async(Dispatchers.IO) {
+                        BufferedReader(InputStreamReader(process.errorStream, Charsets.UTF_8)).use {
+                            it.readText()
+                        }
+                    }
+                    val outText = outDeferred.await()
+                    val errText = errDeferred.await()
+                    runCatching { process.waitFor() }
+                    val kv = HashMap<String, String>()
+                    outText.lineSequence().forEach { raw ->
+                        val line = raw.trim()
+                        val eq = line.indexOf('=')
+                        if (eq > 0) {
+                            kv[line.substring(0, eq)] = line.substring(eq + 1).trim()
+                        }
+                    }
+                    ProbeOutcome(
+                        uid = kv["UID"].orEmpty(),
+                        selfNs = kv["SELF_NS"].orEmpty(),
+                        initNs = kv["INIT_NS"].orEmpty(),
+                        error = errText.trim().take(240)
+                    )
+                }
+            } catch (e: IOException) {
+                ProbeOutcome(error = e.message ?: "probe io error")
+            }
+        }
+
+        runCatching { process.destroyForcibly() }
+        outcome ?: ProbeOutcome(error = "probe timeout")
+    }
+
+    private fun buildProcessBuilder(mode: LaunchMode): ProcessBuilder {
+        val pb = when (mode) {
+            LaunchMode.MOUNT_MASTER -> ProcessBuilder(BackendTokens.elevBin, BackendTokens.argMountMaster)
+            LaunchMode.NSENTER -> {
+                val sh = ShellEscaper.quote(BackendTokens.shellBin)
+                val bb1 = ShellEscaper.quote(BackendTokens.busyboxPath)
+                val bb2 = ShellEscaper.quote(BackendTokens.ksuBusyboxPath)
+                val bb3 = ShellEscaper.quote(BackendTokens.apBusyboxPath)
+                val nsCmd = "if command -v nsenter >/dev/null 2>&1; then exec nsenter -t 1 -m $sh; " +
+                    "elif [ -x $bb1 ]; then exec $bb1 nsenter -t 1 -m $sh; " +
+                    "elif [ -x $bb2 ]; then exec $bb2 nsenter -t 1 -m $sh; " +
+                    "elif [ -x $bb3 ]; then exec $bb3 nsenter -t 1 -m $sh; " +
+                    "else exec $sh; fi"
+                ProcessBuilder(BackendTokens.elevBin, "-c", nsCmd)
+            }
+            LaunchMode.PLAIN -> ProcessBuilder(BackendTokens.elevBin)
+        }
+        pb.redirectErrorStream(false)
+        return pb
+    }
+
+    private fun startPrivilegedProcess(mode: LaunchMode): Process {
+        return buildProcessBuilder(mode).start()
+    }
+
+    private fun ensureSessionLocked(mode: LaunchMode): PersistentSession {
         val current = session
-        if (current != null && current.process.isAlive) {
+        if (current != null && current.process.isAlive && current.mode == mode) {
             return current
         }
         destroySessionLocked()
-        val proc = startPrivilegedProcess()
+        val proc = startPrivilegedProcess(mode)
         val created = PersistentSession(
+            mode = mode,
             process = proc,
             writer = BufferedWriter(OutputStreamWriter(proc.outputStream, Charsets.UTF_8)),
             stdout = BufferedReader(InputStreamReader(proc.inputStream, Charsets.UTF_8)),
@@ -213,6 +460,54 @@ class ProcessShellEngine(
 
     private fun buildBootstrapPreamble(): String {
         return "export PATH=${ShellEscaper.quote(BackendTokens.envPathPrefix)}:\"\$PATH\"; export ASH_STANDALONE=1"
+    }
+
+    private fun buildExecDetail(mode: LaunchMode, script: String, result: ShellResult): String {
+        return buildString {
+            append("mode=").append(mode.name).append('\n')
+            append("cmd=").append(previewScript(script))
+            if (result.stderr.isNotBlank()) {
+                append("\nstderr:\n").append(result.stderr.trim().take(MAX_STDERR_LOG_CHARS))
+            }
+            if (!result.isSuccess && result.stdout.isNotBlank()) {
+                append("\nstdout:\n").append(result.stdout.trim().take(MAX_STDOUT_LOG_CHARS))
+            }
+        }
+    }
+
+    private fun buildStreamDetail(
+        mode: LaunchMode,
+        script: String,
+        errTail: String,
+        outTail: String
+    ): String {
+        return buildString {
+            append("mode=").append(mode.name).append('\n')
+            append("cmd=").append(previewScript(script))
+            if (errTail.isNotBlank()) {
+                append("\nstderr:\n").append(errTail)
+            }
+            if (outTail.isNotBlank()) {
+                append("\nstdout:\n").append(outTail)
+            }
+        }
+    }
+
+    private fun summarizeScript(script: String): String {
+        val firstLine = script.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+            .orEmpty()
+        return firstLine.take(80).ifEmpty { "cmd" }
+    }
+
+    private fun previewScript(script: String): String {
+        return script.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .take(3)
+            .joinToString(" ; ")
+            .take(240)
     }
 
     private fun readUntilOutMarker(reader: BufferedReader, marker: String): Pair<String, Int> {
@@ -264,6 +559,7 @@ class ProcessShellEngine(
     }
 
     private class PersistentSession(
+        val mode: LaunchMode,
         val process: Process,
         val writer: BufferedWriter,
         val stdout: BufferedReader,
@@ -272,5 +568,10 @@ class ProcessShellEngine(
 
     companion object {
         const val DEFAULT_IDLE_TIMEOUT_MS = 60_000L
+        private const val PROBE_TIMEOUT_MS = 4_000L
+        private const val STREAM_ERR_TAIL_LINES = 30
+        private const val STREAM_OUT_TAIL_LINES = 15
+        private const val MAX_STDERR_LOG_CHARS = 1800
+        private const val MAX_STDOUT_LOG_CHARS = 1200
     }
 }

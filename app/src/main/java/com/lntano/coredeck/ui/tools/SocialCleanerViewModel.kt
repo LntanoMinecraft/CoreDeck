@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lntano.coredeck.core.exec.ExecEvent
+import com.lntano.coredeck.core.log.CoreDeckLogger
 import com.lntano.coredeck.data.SocialCleanerEngine
 import com.lntano.coredeck.domain.model.SocialAppTarget
 import com.lntano.coredeck.domain.model.SocialCleanCategory
 import com.lntano.coredeck.domain.model.SocialCleanSummary
+import com.lntano.coredeck.domain.model.SocialScanOutcome
 import com.lntano.coredeck.domain.model.SocialScanReport
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +30,9 @@ data class SocialCleanerUiState(
     val scanReport: SocialScanReport? = null,
     val selectedCategories: Set<SocialCleanCategory> = SocialCleanCategory.defaultSelection,
     val lastSummary: SocialCleanSummary? = null,
-    val scanFailed: Boolean = false
+    val scanFailed: Boolean = false,
+    val scanErrorReason: String? = null,
+    val mountIsolatedWarning: Boolean = false
 ) {
     val effectiveSelected: Set<SocialCleanCategory>
         get() {
@@ -56,7 +60,8 @@ data class SocialCleanerUiState(
  */
 class SocialCleanerViewModel(
     private val engine: SocialCleanerEngine,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val logger: CoreDeckLogger? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SocialCleanerUiState())
@@ -64,20 +69,61 @@ class SocialCleanerViewModel(
 
     fun scan() {
         if (_uiState.value.isScanning) return
-        _uiState.update { it.copy(isScanning = true, scanFailed = false) }
+        _uiState.update {
+            it.copy(
+                isScanning = true,
+                scanFailed = false,
+                scanErrorReason = null,
+                mountIsolatedWarning = false
+            )
+        }
         viewModelScope.launch {
-            val report = runCatching {
+            val result = runCatching {
                 withContext(ioDispatcher) { engine.scan() }
-            }.getOrNull()
-            if (report != null) {
-                _uiState.update {
-                    it.copy(isScanning = false, scanReport = report, scanFailed = false)
-                }
-            } else {
-                _uiState.update {
-                    it.copy(isScanning = false, scanFailed = true)
-                }
             }
+            result.fold(
+                onSuccess = { outcome ->
+                    when (outcome) {
+                        is SocialScanOutcome.Success -> {
+                            _uiState.update {
+                                it.copy(
+                                    isScanning = false,
+                                    scanReport = outcome.report,
+                                    scanFailed = false,
+                                    scanErrorReason = null,
+                                    mountIsolatedWarning = outcome.mountIsolated
+                                )
+                            }
+                        }
+
+                        is SocialScanOutcome.Error -> {
+                            _uiState.update {
+                                it.copy(
+                                    isScanning = false,
+                                    scanFailed = true,
+                                    scanErrorReason = outcome.reason,
+                                    mountIsolatedWarning = false
+                                )
+                            }
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    logger?.error(
+                        CoreDeckLogger.TAG_SOCIAL,
+                        "Scan threw unexpected exception: ${error.message ?: error::class.java.simpleName}",
+                        error.stackTraceToString()
+                    )
+                    _uiState.update {
+                        it.copy(
+                            isScanning = false,
+                            scanFailed = true,
+                            scanErrorReason = error.message ?: error::class.java.simpleName,
+                            mountIsolatedWarning = false
+                        )
+                    }
+                }
+            )
         }
     }
 
@@ -116,12 +162,15 @@ class SocialCleanerViewModel(
     }
 
     companion object {
-        fun factory(engine: SocialCleanerEngine): ViewModelProvider.Factory =
+        fun factory(
+            engine: SocialCleanerEngine,
+            logger: CoreDeckLogger? = null
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     if (modelClass.isAssignableFrom(SocialCleanerViewModel::class.java)) {
-                        return SocialCleanerViewModel(engine) as T
+                        return SocialCleanerViewModel(engine = engine, logger = logger) as T
                     }
                     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }

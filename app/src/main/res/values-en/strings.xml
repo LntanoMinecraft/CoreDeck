@@ -215,6 +215,33 @@
     <string name="social_clean_confirm_title">Run deep cleanup?</string>
     <string name="social_clean_confirm_msg">Force-stops %1$s and cleans %2$d selected tiers (~%3$s). Chat databases, configs, and original media remain protected.</string>
     <string name="social_clean_confirm_caution">Selection includes rebuildable or expirable caches. Confirm you do not need them offline.</string>
+    <string name="social_clean_error_title">Scan failed</string>
+    <string name="social_clean_error_hint">Failed scans are never treated as uninstalled. Check App Logs for details, then retry.</string>
+    <string name="social_clean_isolated_title">Installed, but data directory unavailable</string>
+    <string name="social_clean_isolated_desc">Package manager confirms the app is installed, but the active shell session is in an isolated mount view. Inspect namespace status in App Logs and retry.</string>
+    <string name="social_clean_action_view_logs">View logs</string>
+
+    <!-- Diagnostics & App Logs -->
+    <string name="tools_section_diagnostics">Diagnostics &amp; Logs</string>
+    <string name="tools_logs_entry_title">App logs</string>
+    <string name="tools_logs_entry_desc">Inspect command records, error details, and mount diagnostics with export and share</string>
+    <string name="logs_title">App logs</string>
+    <string name="logs_filter_all">All</string>
+    <string name="logs_filter_shell">Shell</string>
+    <string name="logs_filter_warn">Warnings</string>
+    <string name="logs_filter_error">Errors</string>
+    <string name="logs_empty">No log entries match this filter</string>
+    <string name="logs_action_copy_all">Copy all</string>
+    <string name="logs_action_export">Export logs</string>
+    <string name="logs_action_share">Share logs</string>
+    <string name="logs_action_clear">Clear logs</string>
+    <string name="logs_action_copy_item">Copy entry</string>
+    <string name="logs_clear_confirm_title">Clear all app logs?</string>
+    <string name="logs_clear_confirm_msg">Removes entries from both memory and rotating local log files. This cannot be undone.</string>
+    <string name="logs_cleared_tip">Logs cleared</string>
+    <string name="logs_no_detail">No additional details</string>
+    <string name="logs_share_chooser">Share app logs</string>
+    <string name="logs_share_subject">CoreDeck Diagnostic Log</string>
 
     <!-- Terminal -->
     <string name="terminal_running">Running…</string>

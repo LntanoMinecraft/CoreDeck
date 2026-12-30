@@ -65,6 +65,23 @@ data class SocialScanReport(
         .sumOf { bytesFor(it) }
 }
 
+/** 只读扫描显式结果（严禁在失败或缺少哨兵时静默回退为未安装 + 0 B） */
+sealed interface SocialScanOutcome {
+    data class Success(
+        val report: SocialScanReport,
+        val mountIsolated: Boolean = false,
+        val diagnosticNote: String = ""
+    ) : SocialScanOutcome
+
+    data class Error(
+        val reason: String,
+        val exitCode: Int = -1,
+        val timedOut: Boolean = false,
+        val stdoutSnippet: String = "",
+        val stderrSnippet: String = ""
+    ) : SocialScanOutcome
+}
+
 /** 社交应用深度清理完成后结构化统计 */
 @Immutable
 data class SocialCleanSummary(

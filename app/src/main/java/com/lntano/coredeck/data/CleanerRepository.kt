@@ -4,13 +4,16 @@ import com.lntano.coredeck.core.exec.CommandSpec
 import com.lntano.coredeck.core.exec.ExecEvent
 import com.lntano.coredeck.core.exec.ShellEngine
 import com.lntano.coredeck.core.exec.ShellParsers
+import com.lntano.coredeck.core.log.CoreDeckLogger
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 
 /**
  * 5 步安全缓存清理仓库（1:1 复刻黑名单、FUSE 物理路径映射与 lsattr i/a 锁定跳过）。
  */
 class CleanerRepository(
-    private val shell: ShellEngine
+    private val shell: ShellEngine,
+    private val logger: CoreDeckLogger? = null
 ) {
     fun streamCleanup(dryRun: Boolean): Flow<ExecEvent> {
         val dryFlag = if (dryRun) "1" else "0"
@@ -308,6 +311,32 @@ EOF
             [ "${'$'}FAIL_COUNT" -gt 0 ] && exit 1
             exit 0
         """.trimIndent()
-        return shell.stream(CommandSpec(script, timeoutMs = 300_000L))
+        val label = if (dryRun) "system.clean.preview" else "system.clean.apply"
+        return shell.stream(CommandSpec(script, timeoutMs = 300_000L, label = label)).onEach { event ->
+            when (event) {
+                is ExecEvent.Stdout -> {
+                    if (event.line.startsWith(prefix)) {
+                        ShellParsers.parseCleanSummary(event.line)?.let { s ->
+                            val msg = "Cleanup summary (dryRun=${s.dryRun}): freed=${s.freedKb}KB dirs=${s.cacheDirs} items=${s.cacheItems} old=${s.oldItems} locked=${s.skippedLocked} fail=${s.failedCount}"
+                            if (s.failedCount > 0) {
+                                logger?.warn(CoreDeckLogger.TAG_SYSTEM_CLEAN, msg)
+                            } else {
+                                logger?.info(CoreDeckLogger.TAG_SYSTEM_CLEAN, msg)
+                            }
+                        }
+                    }
+                }
+                is ExecEvent.Exit -> {
+                    if (event.code != 0) {
+                        logger?.error(
+                            CoreDeckLogger.TAG_SYSTEM_CLEAN,
+                            "System cleanup exited with code ${event.code}",
+                            exitCode = event.code
+                        )
+                    }
+                }
+                is ExecEvent.Stderr -> Unit
+            }
+        }
     }
 }

@@ -12,7 +12,8 @@ enum class PrivilegeState {
 /** 命令执行规格 */
 data class CommandSpec(
     val script: String,
-    val timeoutMs: Long = 30_000L
+    val timeoutMs: Long = 30_000L,
+    val label: String = ""
 )
 
 /** 短命令同步返回结果 */

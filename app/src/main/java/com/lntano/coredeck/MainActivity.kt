@@ -37,6 +37,8 @@ import com.lntano.coredeck.ui.components.FloatingPillNavBar
 import com.lntano.coredeck.ui.components.PredictiveBackContainer
 import com.lntano.coredeck.ui.components.TerminalSheet
 import com.lntano.coredeck.ui.components.rememberDeckBackController
+import com.lntano.coredeck.core.log.CoreDeckLogger
+import com.lntano.coredeck.ui.logs.AppLogsScreen
 import com.lntano.coredeck.ui.overview.OverviewScreen
 import com.lntano.coredeck.ui.settings.AboutScreen
 import com.lntano.coredeck.ui.settings.SettingsScreen
@@ -92,6 +94,7 @@ private sealed interface DeckRoute {
     data object Settings : DeckRoute
     data object About : DeckRoute
     data object SocialCleaner : DeckRoute
+    data object AppLogs : DeckRoute
 }
 
 @Composable
@@ -114,7 +117,16 @@ private fun CoreDeckRoot(
     fun refreshEnv() {
         scope.launch {
             envLoading = true
-            env = app.overviewRepo.loadEnvironment()
+            env = runCatching {
+                app.overviewRepo.loadEnvironment()
+            }.getOrElse { error ->
+                app.appLogger.error(
+                    CoreDeckLogger.TAG_OVERVIEW,
+                    "Environment probe failed: ${error.message ?: error::class.java.simpleName}",
+                    error.stackTraceToString()
+                )
+                EnvSnapshot(privilegeGranted = false)
+            }
             envLoading = false
         }
     }
@@ -180,6 +192,9 @@ private fun CoreDeckRoot(
                                         terminal = app.terminalController,
                                         onOpenSocialCleaner = {
                                             navController.push(DeckRoute.SocialCleaner)
+                                        },
+                                        onOpenAppLogs = {
+                                            navController.push(DeckRoute.AppLogs)
                                         }
                                     )
                                 }
@@ -219,7 +234,18 @@ private fun CoreDeckRoot(
                     SocialCleanerScreen(
                         env = env,
                         socialCleanerEngine = app.socialCleanerEngine,
+                        logger = app.appLogger,
                         terminal = app.terminalController,
+                        onBack = { navController.pop() },
+                        onOpenAppLogs = {
+                            navController.push(DeckRoute.AppLogs)
+                        }
+                    )
+                }
+
+                DeckRoute.AppLogs -> {
+                    AppLogsScreen(
+                        logger = app.appLogger,
                         onBack = { navController.pop() }
                     )
                 }

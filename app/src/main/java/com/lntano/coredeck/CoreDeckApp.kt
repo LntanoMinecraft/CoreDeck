@@ -4,6 +4,7 @@ import android.app.Application
 import com.lntano.coredeck.core.apps.AppMetaCache
 import com.lntano.coredeck.core.exec.ProcessShellEngine
 import com.lntano.coredeck.core.exec.ShellEngine
+import com.lntano.coredeck.core.log.CoreDeckLogger
 import com.lntano.coredeck.core.prefs.DeckPreferences
 import com.lntano.coredeck.core.terminal.TerminalController
 import com.lntano.coredeck.data.AccessRepository
@@ -12,11 +13,14 @@ import com.lntano.coredeck.data.CleanerRepository
 import com.lntano.coredeck.data.OverviewRepository
 import com.lntano.coredeck.data.SlotRepository
 import com.lntano.coredeck.data.SocialCleanerEngine
+import java.io.File
 
 /**
  * 轻量手写依赖容器（无反射/无重型 DI 框架）。
  */
 class CoreDeckApp : Application() {
+    lateinit var appLogger: CoreDeckLogger
+        private set
     lateinit var shellEngine: ShellEngine
         private set
     lateinit var preferences: DeckPreferences
@@ -41,7 +45,8 @@ class CoreDeckApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        shellEngine = ProcessShellEngine()
+        appLogger = CoreDeckLogger(logDir = File(filesDir, "logs"))
+        shellEngine = ProcessShellEngine(logger = appLogger)
         preferences = DeckPreferences(this)
         appMetaCache = AppMetaCache(this)
         terminalController = TerminalController()
@@ -50,7 +55,7 @@ class CoreDeckApp : Application() {
         addonRepo = AddonRepository(shellEngine)
         accessRepo = AccessRepository(shellEngine)
         slotRepo = SlotRepository(shellEngine)
-        cleanerRepo = CleanerRepository(shellEngine)
-        socialCleanerEngine = SocialCleanerEngine(shellEngine)
+        cleanerRepo = CleanerRepository(shellEngine, appLogger)
+        socialCleanerEngine = SocialCleanerEngine(shellEngine, appLogger)
     }
 }

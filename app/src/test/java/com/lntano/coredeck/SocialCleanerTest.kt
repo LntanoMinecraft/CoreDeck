@@ -5,9 +5,12 @@ import com.lntano.coredeck.core.exec.ExecEvent
 import com.lntano.coredeck.core.exec.PrivilegeState
 import com.lntano.coredeck.core.exec.ShellEngine
 import com.lntano.coredeck.core.exec.ShellResult
+import com.lntano.coredeck.core.log.AppLogLevel
+import com.lntano.coredeck.core.log.CoreDeckLogger
 import com.lntano.coredeck.data.SocialCleanerEngine
 import com.lntano.coredeck.domain.model.SocialAppTarget
 import com.lntano.coredeck.domain.model.SocialCleanCategory
+import com.lntano.coredeck.domain.model.SocialScanOutcome
 import com.lntano.coredeck.domain.model.SocialSizeFormatter
 import com.lntano.coredeck.ui.tools.SocialCleanerViewModel
 import kotlinx.coroutines.Dispatchers
@@ -23,25 +26,26 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private class SocialFakeShellEngine(
-    private val execOutput: String = "",
+    private val execResult: ShellResult = ShellResult(exitCode = 0, stdout = "", stderr = ""),
     private val streamEvents: List<ExecEvent> = emptyList()
 ) : ShellEngine {
-    val recordedExec = mutableListOf<String>()
-    val recordedStream = mutableListOf<String>()
+    val recordedExec = mutableListOf<CommandSpec>()
+    val recordedStream = mutableListOf<CommandSpec>()
 
     override suspend fun checkPrivilege(): PrivilegeState = PrivilegeState.GRANTED
 
     override suspend fun exec(spec: CommandSpec): ShellResult {
-        recordedExec.add(spec.script)
-        return ShellResult(exitCode = 0, stdout = execOutput, stderr = "")
+        recordedExec.add(spec)
+        return execResult
     }
 
     override fun stream(spec: CommandSpec): Flow<ExecEvent> = flow {
-        recordedStream.add(spec.script)
+        recordedStream.add(spec)
         streamEvents.forEach { emit(it) }
     }
 
@@ -49,6 +53,12 @@ private class SocialFakeShellEngine(
 }
 
 class SocialCleanerTest {
+
+    private fun wrapScan(body: String): String = buildString {
+        appendLine(SocialCleanerEngine.SCAN_BEGIN_MARKER)
+        appendLine(body.trim())
+        appendLine(SocialCleanerEngine.SCAN_END_MARKER)
+    }
 
     @Test
     fun sizeFormatterHandlesZeroKbMbGb() {
@@ -60,19 +70,35 @@ class SocialCleanerTest {
     }
 
     @Test
-    fun parseScanOutputAndCleanSummary() {
+    fun parseScanOutputHandlesNoiseAndCleanSummary() {
         val rawScan = """
+            mksh: warning: dummy preamble
+            du: /data/user/0/com.tencent.mm/cache: Permission denied
+            ${SocialCleanerEngine.SCAN_BEGIN_MARKER}
+            SCAN_UID=0
+            SELF_NS=mnt:[4026531840]
+            INIT_NS=mnt:[4026531840]
+            MNT_ISOLATED=0
             MM_INST=1
+            MM_BASE=/data/user/0/com.tencent.mm
             MM_ACC=2
             CAT_WECHAT_BASIC=1024
             CAT_WECHAT_ONDEMAND=2048
             CAT_WECHAT_REBUILDABLE=4096
             QQ_INST=0
+            QQ_BASE=
             CAT_QQ_BASIC=999
             CAT_QQ_MEDIA=888
             CAT_QQ_EMOJI=777
+            ${SocialCleanerEngine.SCAN_END_MARKER}
+            MM_INST=0
         """.trimIndent()
-        val report = SocialCleanerEngine.parseScanOutput(rawScan, nowMs = 1234L)
+        val payload = SocialCleanerEngine.parseScanOutputStrict(rawScan, nowMs = 1234L)
+        assertNotNull(payload)
+        val report = payload!!.report
+        assertEquals("0", payload.scanUid)
+        assertFalse(payload.mountIsolated)
+        assertEquals("/data/user/0/com.tencent.mm", payload.mmBase)
         assertTrue(report.wechat.installed)
         assertEquals(2, report.wechat.accountCount)
         assertEquals(1024L * 1024L, report.bytesFor(SocialCleanCategory.WECHAT_BASIC))
@@ -98,11 +124,39 @@ class SocialCleanerTest {
     }
 
     @Test
-    fun scanScriptIsReadOnlyUsesPhysicalPathAndHex32() {
+    fun parseScanOutputRejectsMissingOrIncompleteSentinels() {
+        assertNull(SocialCleanerEngine.parseScanOutputStrict("MM_INST=1\nQQ_INST=1"))
+        assertNull(
+            SocialCleanerEngine.parseScanOutputStrict(
+                "${SocialCleanerEngine.SCAN_BEGIN_MARKER}\nMM_INST=1\nQQ_INST=1"
+            )
+        )
+        assertNull(
+            SocialCleanerEngine.parseScanOutputStrict(
+                "${SocialCleanerEngine.SCAN_END_MARKER}\n${SocialCleanerEngine.SCAN_BEGIN_MARKER}\nMM_INST=1\nQQ_INST=1"
+            )
+        )
+        assertNull(SocialCleanerEngine.parseScanOutput(wrapScan("MM_INST=1")))
+        assertNull(SocialCleanerEngine.parseScanOutput(wrapScan("MM_INST=bad\nQQ_INST=0")))
+    }
+
+    @Test
+    fun scanScriptIsReadOnlyPurePosixMultiPathAndHex32() {
         val engine = SocialCleanerEngine(SocialFakeShellEngine())
         val script = engine.buildScanScript()
         assertFalse("常驻会话扫描脚本严禁提前 exit 0", script.contains("exit 0"))
         assertFalse("只读扫描严禁强停应用", script.contains("am force-stop"))
+        assertFalse(
+            "扫描脚本不应依赖 awk",
+            script.lineSequence().filterNot { it.trimStart().startsWith("#") }.any { it.contains("awk ") }
+        )
+        assertFalse("扫描脚本不应使用嵌套命令算术展开", script.contains("\$((") && script.contains("\$((MM_BASIC_KB + \$("))
+        assertTrue(script.contains(SocialCleanerEngine.SCAN_BEGIN_MARKER))
+        assertTrue(script.contains(SocialCleanerEngine.SCAN_END_MARKER))
+        assertTrue(script.contains("/data/user/0/"))
+        assertTrue(script.contains("/data/data/"))
+        assertTrue(script.contains("pm path"))
+        assertTrue(script.contains("MNT_ISOLATED"))
         assertTrue(script.contains("/data/media/0/"))
         assertTrue(script.contains("is_hex32"))
         assertTrue(script.contains("du -sk"))
@@ -113,7 +167,7 @@ class SocialCleanerTest {
     }
 
     @Test
-    fun cleanupScriptRespectsSelectiveStopBatchLsattrAndAll23Targets() {
+    fun cleanupScriptRespectsSelectiveStopBatchLsattrPurePosixAndAll23Targets() {
         val engine = SocialCleanerEngine(SocialFakeShellEngine())
 
         val wechatOnly = engine.buildCleanupScript(setOf(SocialCleanCategory.WECHAT_BASIC))
@@ -131,7 +185,13 @@ class SocialCleanerTest {
         assertTrue(qqOnly.contains("SEL_QQ_EMOJI=0"))
 
         val all = engine.buildCleanupScript(SocialCleanCategory.entries.toSet())
-        // 性能要求：外部走 /data/media/0/，目录级 lsattr -d 与单次 lsattr -R 批量检测，且仅删除子项保留父目录
+        assertFalse(
+            "清理脚本不应依赖 awk",
+            all.lineSequence().filterNot { it.trimStart().startsWith("#") }.any { it.contains("awk ") }
+        )
+        assertTrue(all.contains("/data/user/0/"))
+        assertTrue(all.contains("detect_app_base"))
+        assertTrue(all.contains("filter_lsattr_locked"))
         assertTrue(all.contains("/data/media/0/"))
         assertTrue(all.contains("lsattr -d"))
         assertTrue(all.contains("lsattr -R"))
@@ -169,6 +229,8 @@ class SocialCleanerTest {
 
         // 禁删白名单保护检查
         val protectedSnippets = listOf(
+            "/data/user/0/com.tencent.mm",
+            "/data/user/0/com.tencent.mobileqq",
             "EnMicroMsg.db*",
             "shared_prefs",
             "MicroMsg/systemInfo.cfg",
@@ -194,6 +256,83 @@ class SocialCleanerTest {
     }
 
     @Test
+    fun scanReturnsExplicitErrorsAndLogsOnFailureTimeoutMissingSentinelAndNonRoot() = runTest {
+        val logger = CoreDeckLogger()
+
+        // 1) 非零退出且无哨兵
+        val failOutcome = SocialCleanerEngine(
+            SocialFakeShellEngine(ShellResult(exitCode = 127, stdout = "", stderr = "command failed")),
+            logger
+        ).scan()
+        assertTrue(failOutcome is SocialScanOutcome.Error)
+        assertEquals(127, (failOutcome as SocialScanOutcome.Error).exitCode)
+
+        // 2) 超时
+        val timeoutOutcome = SocialCleanerEngine(
+            SocialFakeShellEngine(ShellResult(exitCode = 124, stdout = "", stderr = "timeout", timedOut = true)),
+            logger
+        ).scan()
+        assertTrue(timeoutOutcome is SocialScanOutcome.Error)
+        assertTrue((timeoutOutcome as SocialScanOutcome.Error).timedOut)
+
+        // 3) 退出码为 0 但缺少哨兵
+        val missingSentinel = SocialCleanerEngine(
+            SocialFakeShellEngine(ShellResult(exitCode = 0, stdout = "MM_INST=1\nQQ_INST=1", stderr = "")),
+            logger
+        ).scan()
+        assertTrue(missingSentinel is SocialScanOutcome.Error)
+
+        // 4) 非特权 UID
+        val nonRoot = SocialCleanerEngine(
+            SocialFakeShellEngine(
+                ShellResult(
+                    exitCode = 0,
+                    stdout = wrapScan("SCAN_UID=10234\nMM_INST=0\nQQ_INST=0"),
+                    stderr = ""
+                )
+            ),
+            logger
+        ).scan()
+        assertTrue(nonRoot is SocialScanOutcome.Error)
+        assertTrue((nonRoot as SocialScanOutcome.Error).reason.contains("10234"))
+
+        val errors = logger.entries.value.filter { it.level == AppLogLevel.ERROR }
+        assertEquals(4, errors.size)
+    }
+
+    @Test
+    fun scanReportsMountIsolatedWarningWhenPmPathMatches() = runTest {
+        val logger = CoreDeckLogger()
+        val fake = SocialFakeShellEngine(
+            ShellResult(
+                exitCode = 0,
+                stdout = wrapScan(
+                    """
+                    SCAN_UID=0
+                    SELF_NS=mnt:[111]
+                    INIT_NS=mnt:[222]
+                    MNT_ISOLATED=1
+                    MM_INST=1
+                    MM_BASE=
+                    MM_ACC=0
+                    QQ_INST=1
+                    QQ_BASE=
+                    """.trimIndent()
+                ),
+                stderr = ""
+            )
+        )
+        val outcome = SocialCleanerEngine(fake, logger).scan()
+        assertTrue(outcome is SocialScanOutcome.Success)
+        val ok = outcome as SocialScanOutcome.Success
+        assertTrue(ok.mountIsolated)
+        assertTrue(ok.report.wechat.installed)
+        assertTrue(ok.report.qq.installed)
+        assertEquals(0L, ok.report.wechat.totalBytes)
+        assertTrue(logger.entries.value.any { it.level == AppLogLevel.WARN })
+    }
+
+    @Test
     fun defaultSelectionMatchesSpec() {
         val defaults = SocialCleanCategory.defaultSelection
         assertEquals(
@@ -216,14 +355,21 @@ class SocialCleanerTest {
         Dispatchers.setMain(dispatcher)
         try {
             val fake = SocialFakeShellEngine(
-                execOutput = """
-                    MM_INST=1
-                    MM_ACC=1
-                    CAT_WECHAT_BASIC=100
-                    CAT_WECHAT_ONDEMAND=200
-                    CAT_WECHAT_REBUILDABLE=300
-                    QQ_INST=0
-                """.trimIndent(),
+                execResult = ShellResult(
+                    exitCode = 0,
+                    stdout = wrapScan(
+                        """
+                        SCAN_UID=0
+                        MM_INST=1
+                        MM_ACC=1
+                        CAT_WECHAT_BASIC=100
+                        CAT_WECHAT_ONDEMAND=200
+                        CAT_WECHAT_REBUILDABLE=300
+                        QQ_INST=0
+                        """.trimIndent()
+                    ),
+                    stderr = ""
+                ),
                 streamEvents = listOf(
                     ExecEvent.Stdout("cleaning"),
                     ExecEvent.Stdout("${SocialCleanerEngine.SOCIAL_SUMMARY_PREFIX}100|400|300|5|1|0|com.tencent.mm"),
@@ -235,6 +381,8 @@ class SocialCleanerTest {
             advanceUntilIdle()
 
             val afterScan = vm.uiState.value
+            assertFalse(afterScan.scanFailed)
+            assertNull(afterScan.scanErrorReason)
             assertEquals(300L * 1024L, afterScan.selectedEstimatedBytes)
             assertEquals(listOf(SocialAppTarget.WECHAT), afterScan.selectedAppsToStop)
             assertFalse(afterScan.hasCautionSelection)
@@ -259,6 +407,32 @@ class SocialCleanerTest {
             vm.onCleanFinished()
             advanceUntilIdle()
             assertEquals(2, fake.recordedExec.size)
+            assertEquals("social.scan", fake.recordedExec.first().label)
+            assertEquals("social.cleanup", fake.recordedStream.first().label)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun viewModelExposesErrorStateWithoutFakingUninstalledReport() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val fake = SocialFakeShellEngine(
+                execResult = ShellResult(exitCode = 1, stdout = "", stderr = "broken pipe")
+            )
+            val logger = CoreDeckLogger()
+            val vm = SocialCleanerViewModel(SocialCleanerEngine(fake, logger), dispatcher, logger)
+            vm.scan()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertTrue(state.scanFailed)
+            assertNotNull(state.scanErrorReason)
+            assertNull("扫描失败时绝不能生成伪造的未安装报告", state.scanReport)
+            assertFalse(state.hasEffectiveSelection)
         } finally {
             Dispatchers.resetMain()
         }
