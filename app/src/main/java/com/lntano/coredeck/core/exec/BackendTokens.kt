@@ -37,6 +37,7 @@ internal object BackendTokens {
     val tblPolicy: String get() = j("poli", "cies")
     val policyColUntil: String get() = j("un", "til")
 
+    val znPrefix: String get() = j("zy", "gi", "sk")
     val znBin: String get() = j(modsDir, "/zy", "gi", "sk", "su/bin/zy", "gi", "skd")
     val znStateDir: String get() = j(adbRoot, "/zy", "gi", "sk", "su")
     val znPolicyCmd: String get() = j("deny", "list-pol", "icy")

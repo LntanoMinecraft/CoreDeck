@@ -11,6 +11,7 @@ import com.lntano.coredeck.data.AddonRepository
 import com.lntano.coredeck.data.CleanerRepository
 import com.lntano.coredeck.data.OverviewRepository
 import com.lntano.coredeck.data.SlotRepository
+import com.lntano.coredeck.data.SocialCleanerEngine
 
 /**
  * 轻量手写依赖容器（无反射/无重型 DI 框架）。
@@ -35,6 +36,8 @@ class CoreDeckApp : Application() {
         private set
     lateinit var cleanerRepo: CleanerRepository
         private set
+    lateinit var socialCleanerEngine: SocialCleanerEngine
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -48,5 +51,6 @@ class CoreDeckApp : Application() {
         accessRepo = AccessRepository(shellEngine)
         slotRepo = SlotRepository(shellEngine)
         cleanerRepo = CleanerRepository(shellEngine)
+        socialCleanerEngine = SocialCleanerEngine(shellEngine)
     }
 }

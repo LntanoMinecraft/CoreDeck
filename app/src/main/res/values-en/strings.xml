@@ -176,6 +176,46 @@
     <string name="tools_clean_apply_confirm_title">Run actual cleanup?</string>
     <string name="tools_clean_apply_confirm_msg">Trims package caches, multi-user cache dirs, and stale system logs older than 7/14 days. User media, downloads, and locked placeholders are protected.</string>
 
+    <!-- Social Deep Cleaner -->
+    <string name="tools_section_social">App Cleanup</string>
+    <string name="tools_social_entry_title">WeChat / QQ Deep Clean</string>
+    <string name="tools_social_entry_desc">Tiered cleanup for logs, temp caches, models, and indexes</string>
+    <string name="social_clean_title">Social Deep Clean</string>
+    <string name="social_clean_summary_title">Estimated reclaim</string>
+    <string name="social_clean_scanning">Scanning…</string>
+    <string name="social_clean_not_scanned">Not scanned yet</string>
+    <string name="social_clean_selected_fmt">%1$d selected</string>
+    <string name="social_clean_last_freed_fmt">Last freed %1$s</string>
+    <string name="social_clean_scan_failed">Scan failed, try again</string>
+    <string name="social_clean_installed">Installed</string>
+    <string name="social_clean_not_installed">Not installed</string>
+    <string name="social_clean_accounts_fmt">%1$d accounts</string>
+    <string name="social_app_wechat">WeChat</string>
+    <string name="social_app_qq">QQ</string>
+    <string name="social_tag_safe">Safe</string>
+    <string name="social_tag_ondemand">On-demand</string>
+    <string name="social_tag_rebuild">Rebuild</string>
+    <string name="social_tag_expire">May expire</string>
+    <string name="social_tag_keep">Keep default</string>
+    <string name="social_cat_mm_basic_title">Basic safe cleanup</string>
+    <string name="social_cat_mm_basic_desc">Logs, CDN/C2C temp files, avatars, and base caches</string>
+    <string name="social_cat_mm_ondemand_title">On-demand assets</string>
+    <string name="social_cat_mm_ondemand_desc">Beauty/AR models (xlab) and search template caches</string>
+    <string name="social_cat_mm_rebuild_title">Rebuildable items</string>
+    <string name="social_cat_mm_rebuild_desc">Search index and sticker cache; rebuilt or fetched on next use</string>
+    <string name="social_cat_qq_basic_title">Basic safe cleanup</string>
+    <string name="social_cat_qq_basic_desc">Cache, telemetry DBs, ZRes, theme assets, and MSF logs</string>
+    <string name="social_cat_qq_media_title">Media cache</string>
+    <string name="social_cat_qq_media_desc">External chatpic and shortvideo caches; old media may expire</string>
+    <string name="social_cat_qq_emoji_title">Sticker cache</string>
+    <string name="social_cat_qq_emoji_desc">Local sticker cache (files/emoji); re-fetched on demand</string>
+    <string name="social_clean_btn_scan">Scan size</string>
+    <string name="social_clean_btn_clean">Start cleanup</string>
+    <string name="social_clean_terminal_title">Social Deep Clean</string>
+    <string name="social_clean_confirm_title">Run deep cleanup?</string>
+    <string name="social_clean_confirm_msg">Force-stops %1$s and cleans %2$d selected tiers (~%3$s). Chat databases, configs, and original media remain protected.</string>
+    <string name="social_clean_confirm_caution">Selection includes rebuildable or expirable caches. Confirm you do not need them offline.</string>
+
     <!-- Terminal -->
     <string name="terminal_running">Running…</string>
     <string name="terminal_done_ok">Completed</string>

@@ -176,6 +176,46 @@
     <string name="tools_clean_apply_confirm_title">确认执行清理</string>
     <string name="tools_clean_apply_confirm_msg">将修剪应用缓存、多用户 cache 与超过 7/14 天的系统旧日志。用户相册、下载、媒体及锁定占位项均受保护。</string>
 
+    <!-- 社交应用深度清理 -->
+    <string name="tools_section_social">专项清理</string>
+    <string name="tools_social_entry_title">微信 / QQ 深度清理</string>
+    <string name="tools_social_entry_desc">分级清理日志、临时缓存、按需资源与可重建索引</string>
+    <string name="social_clean_title">社交应用深度清理</string>
+    <string name="social_clean_summary_title">预计可释放</string>
+    <string name="social_clean_scanning">扫描中…</string>
+    <string name="social_clean_not_scanned">尚未扫描</string>
+    <string name="social_clean_selected_fmt">已选 %1$d 项</string>
+    <string name="social_clean_last_freed_fmt">上次释放 %1$s</string>
+    <string name="social_clean_scan_failed">扫描失败，请重试</string>
+    <string name="social_clean_installed">已安装</string>
+    <string name="social_clean_not_installed">未安装</string>
+    <string name="social_clean_accounts_fmt">%1$d 个账号</string>
+    <string name="social_app_wechat">微信</string>
+    <string name="social_app_qq">QQ</string>
+    <string name="social_tag_safe">安全</string>
+    <string name="social_tag_ondemand">按需</string>
+    <string name="social_tag_rebuild">需重建</string>
+    <string name="social_tag_expire">可能过期</string>
+    <string name="social_tag_keep">默认保留</string>
+    <string name="social_cat_mm_basic_title">基础安全清理</string>
+    <string name="social_cat_mm_basic_desc">运行日志、CDN/C2C 临时文件、头像与基础缓存</string>
+    <string name="social_cat_mm_ondemand_title">按需功能资源</string>
+    <string name="social_cat_mm_ondemand_desc">视频美颜/AR 模型（xlab）及搜一搜模板缓存</string>
+    <string name="social_cat_mm_rebuild_title">进阶可重建项</string>
+    <string name="social_cat_mm_rebuild_desc">全文搜索索引与表情包缓存，下次打开会重新建立或下载</string>
+    <string name="social_cat_qq_basic_title">基础安全清理</string>
+    <string name="social_cat_qq_basic_desc">缓存、上报统计库、超级 QQ 秀资源、装扮素材与 MSF 日志</string>
+    <string name="social_cat_qq_media_title">媒体缓存</string>
+    <string name="social_cat_qq_media_desc">外部聊天图片（chatpic）与短视频缓存，旧图可能失效</string>
+    <string name="social_cat_qq_emoji_title">表情包缓存</string>
+    <string name="social_cat_qq_emoji_desc">本地表情包缓存（files/emoji），清理后需重新加载</string>
+    <string name="social_clean_btn_scan">扫描体积</string>
+    <string name="social_clean_btn_clean">开始清理</string>
+    <string name="social_clean_terminal_title">社交应用深度清理</string>
+    <string name="social_clean_confirm_title">确认执行深度清理</string>
+    <string name="social_clean_confirm_msg">将先强停 %1$s，再清理已选 %2$d 项（预计 %3$s）。聊天数据库、配置与媒体原文件受白名单保护。</string>
+    <string name="social_clean_confirm_caution">当前勾选包含需重建或可能过期的缓存项，请确认不再依赖本地离线缓存。</string>
+
     <!-- 终端面板 -->
     <string name="terminal_running">执行中…</string>
     <string name="terminal_done_ok">已完成</string>

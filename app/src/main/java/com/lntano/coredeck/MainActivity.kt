@@ -41,6 +41,7 @@ import com.lntano.coredeck.ui.overview.OverviewScreen
 import com.lntano.coredeck.ui.settings.AboutScreen
 import com.lntano.coredeck.ui.settings.SettingsScreen
 import com.lntano.coredeck.ui.theme.CoreDeckTheme
+import com.lntano.coredeck.ui.tools.SocialCleanerScreen
 import com.lntano.coredeck.ui.tools.ToolsScreen
 import kotlinx.coroutines.launch
 
@@ -90,6 +91,7 @@ private sealed interface DeckRoute {
     data object Main : DeckRoute
     data object Settings : DeckRoute
     data object About : DeckRoute
+    data object SocialCleaner : DeckRoute
 }
 
 @Composable
@@ -175,7 +177,10 @@ private fun CoreDeckRoot(
                                         slotRepo = app.slotRepo,
                                         addonRepo = app.addonRepo,
                                         cleanerRepo = app.cleanerRepo,
-                                        terminal = app.terminalController
+                                        terminal = app.terminalController,
+                                        onOpenSocialCleaner = {
+                                            navController.push(DeckRoute.SocialCleaner)
+                                        }
                                     )
                                 }
                             }
@@ -206,6 +211,15 @@ private fun CoreDeckRoot(
 
                 DeckRoute.About -> {
                     AboutScreen(
+                        onBack = { navController.pop() }
+                    )
+                }
+
+                DeckRoute.SocialCleaner -> {
+                    SocialCleanerScreen(
+                        env = env,
+                        socialCleanerEngine = app.socialCleanerEngine,
+                        terminal = app.terminalController,
                         onBack = { navController.pop() }
                     )
                 }
