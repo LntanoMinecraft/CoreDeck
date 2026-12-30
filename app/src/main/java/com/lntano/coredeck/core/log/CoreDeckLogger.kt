@@ -33,7 +33,16 @@ enum class AppLogFilter {
     ERROR
 }
 
-/** 不可变日志条目（时间戳与耗时配合 tnum 等宽展示） */
+/** 各级别日志预计算计数 */
+@Immutable
+data class AppLogCounts(
+    val all: Int = 0,
+    val shell: Int = 0,
+    val warn: Int = 0,
+    val error: Int = 0
+)
+
+/** 不可变日志条目（时间戳与耗时在写入/反序列化时预格式化，避免列表组合期重复计算） */
 @Immutable
 data class AppLogEntry(
     val id: Long,
@@ -43,7 +52,9 @@ data class AppLogEntry(
     val summary: String,
     val detail: String = "",
     val exitCode: Int? = null,
-    val durationMs: Long? = null
+    val durationMs: Long? = null,
+    val formattedTime: String = CoreDeckLogger.formatTimestampShort(timestampMs),
+    val metaText: String = CoreDeckLogger.buildMetaText(exitCode, durationMs)
 )
 
 /**
@@ -307,6 +318,33 @@ class CoreDeckLogger(
                 AppLogFilter.SHELL -> entries.filter { it.level == AppLogLevel.SHELL || it.tag == TAG_SHELL }
                 AppLogFilter.WARN -> entries.filter { it.level == AppLogLevel.WARN }
                 AppLogFilter.ERROR -> entries.filter { it.level == AppLogLevel.ERROR }
+            }
+        }
+
+        /** 单遍遍历计算各筛选维度数量 */
+        fun computeCounts(entries: List<AppLogEntry>): AppLogCounts {
+            var shell = 0
+            var warn = 0
+            var error = 0
+            for (entry in entries) {
+                if (entry.level == AppLogLevel.SHELL || entry.tag == TAG_SHELL) shell++
+                if (entry.level == AppLogLevel.WARN) warn++
+                if (entry.level == AppLogLevel.ERROR) error++
+            }
+            return AppLogCounts(
+                all = entries.size,
+                shell = shell,
+                warn = warn,
+                error = error
+            )
+        }
+
+        fun buildMetaText(exitCode: Int?, durationMs: Long?): String {
+            if (exitCode == null && durationMs == null) return ""
+            return buildString {
+                if (exitCode != null) append("rc=").append(exitCode)
+                if (exitCode != null && durationMs != null) append(" · ")
+                if (durationMs != null) append(durationMs).append(" ms")
             }
         }
 

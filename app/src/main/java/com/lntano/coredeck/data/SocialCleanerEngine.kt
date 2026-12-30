@@ -200,18 +200,18 @@ class SocialCleanerEngine(
             detect_app_base() {
               local pkg="${d}1"
               if [ -d "/data/user/0/${d}pkg" ]; then
-                printf "DIR|/data/user/0/%s" "${d}pkg"
+                printf "DIR:/data/user/0/%s" "${d}pkg"
                 return 0
               fi
               if [ -d "/data/data/${d}pkg" ]; then
-                printf "DIR|/data/data/%s" "${d}pkg"
+                printf "DIR:/data/data/%s" "${d}pkg"
                 return 0
               fi
               if pm path "${d}pkg" >/dev/null 2>&1; then
-                printf "PM|"
+                printf "PM:"
                 return 0
               fi
-              printf "NONE|"
+              printf "NONE:"
               return 1
             }
 
@@ -298,11 +298,12 @@ EOF
             MM_REBUILD_KB=0
 
             case "${d}MM_DETECT" in
-              DIR\|*)
+              DIR:*)
                 MM_INST=1
-                MM_BASE="${d}{MM_DETECT#DIR|}"
+                MM_BASE="${d}{MM_DETECT#DIR:}"
+                case "${d}MM_BASE" in /*) ;; *) MM_BASE="" ;; esac
                 ;;
-              PM\|*)
+              PM:*)
                 MM_INST=1
                 MNT_ISOLATED=1
                 ;;
@@ -344,11 +345,12 @@ EOF
             QQ_EMOJI_KB=0
 
             case "${d}QQ_DETECT" in
-              DIR\|*)
+              DIR:*)
                 QQ_INST=1
-                QQ_BASE="${d}{QQ_DETECT#DIR|}"
+                QQ_BASE="${d}{QQ_DETECT#DIR:}"
+                case "${d}QQ_BASE" in /*) ;; *) QQ_BASE="" ;; esac
                 ;;
-              PM\|*)
+              PM:*)
                 QQ_INST=1
                 MNT_ISOLATED=1
                 ;;
@@ -452,18 +454,18 @@ EOF
             detect_app_base() {
               local pkg="${d}1"
               if [ -d "/data/user/0/${d}pkg" ]; then
-                printf "DIR|/data/user/0/%s" "${d}pkg"
+                printf "DIR:/data/user/0/%s" "${d}pkg"
                 return 0
               fi
               if [ -d "/data/data/${d}pkg" ]; then
-                printf "DIR|/data/data/%s" "${d}pkg"
+                printf "DIR:/data/data/%s" "${d}pkg"
                 return 0
               fi
               if pm path "${d}pkg" >/dev/null 2>&1; then
-                printf "PM|"
+                printf "PM:"
                 return 0
               fi
-              printf "NONE|"
+              printf "NONE:"
               return 1
             }
 
@@ -696,7 +698,10 @@ EOF
               MM_DETECT=${d}(detect_app_base "${d}MM_PKG")
               MM_BASE=""
               case "${d}MM_DETECT" in
-                DIR\|*) MM_BASE="${d}{MM_DETECT#DIR|}" ;;
+                DIR:*)
+                  MM_BASE="${d}{MM_DETECT#DIR:}"
+                  case "${d}MM_BASE" in /*) ;; *) MM_BASE="" ;; esac
+                  ;;
               esac
               if [ -n "${d}MM_BASE" ]; then
                 printf "\n%s\n" "${d}{C_BCYAN}[WeChat]${d}{C_RESET} ${d}{C_BOLD}Force-stopping ${d}MM_PKG${d}{C_RESET}"
@@ -752,7 +757,7 @@ EOF
                   fi
                   clean_dir_contents "${d}MM_BASE/MicroMsg/emoji"
                 fi
-              elif [ "${d}MM_DETECT" = "PM|" ]; then
+              elif [ "${d}MM_DETECT" = "PM:" ]; then
                 printf "\n%s\n" "${d}{C_BYELLOW}[!] ${d}MM_PKG data directory inaccessible (mount namespace isolated)${d}{C_RESET}" >&2
                 FAIL_COUNT=${d}((FAIL_COUNT + 1))
               else
@@ -765,7 +770,10 @@ EOF
               QQ_DETECT=${d}(detect_app_base "${d}QQ_PKG")
               QQ_BASE=""
               case "${d}QQ_DETECT" in
-                DIR\|*) QQ_BASE="${d}{QQ_DETECT#DIR|}" ;;
+                DIR:*)
+                  QQ_BASE="${d}{QQ_DETECT#DIR:}"
+                  case "${d}QQ_BASE" in /*) ;; *) QQ_BASE="" ;; esac
+                  ;;
               esac
               if [ -n "${d}QQ_BASE" ]; then
                 printf "\n%s\n" "${d}{C_BCYAN}[QQ]${d}{C_RESET} ${d}{C_BOLD}Force-stopping ${d}QQ_PKG${d}{C_RESET}"
@@ -796,7 +804,7 @@ EOF
                   printf "%s\n" "${d}{C_BYELLOW}[QQ / Emoji cache]${d}{C_RESET}"
                   clean_dir_contents "${d}QQ_BASE/files/emoji"
                 fi
-              elif [ "${d}QQ_DETECT" = "PM|" ]; then
+              elif [ "${d}QQ_DETECT" = "PM:" ]; then
                 printf "\n%s\n" "${d}{C_BYELLOW}[!] ${d}QQ_PKG data directory inaccessible (mount namespace isolated)${d}{C_RESET}" >&2
                 FAIL_COUNT=${d}((FAIL_COUNT + 1))
               else
@@ -911,6 +919,14 @@ EOF
                 SocialAppScanState(installed = false)
             }
 
+            val mmBase = map["MM_BASE"].orEmpty()
+            val qqBase = map["QQ_BASE"].orEmpty()
+            if ((mmBase.isNotEmpty() && !mmBase.startsWith("/")) ||
+                (qqBase.isNotEmpty() && !qqBase.startsWith("/"))
+            ) {
+                return null
+            }
+
             return ParsedScanPayload(
                 report = SocialScanReport(
                     wechat = wechatState,
@@ -921,8 +937,8 @@ EOF
                 selfNs = map["SELF_NS"].orEmpty(),
                 initNs = map["INIT_NS"].orEmpty(),
                 mountIsolated = map["MNT_ISOLATED"] == "1",
-                mmBase = map["MM_BASE"].orEmpty(),
-                qqBase = map["QQ_BASE"].orEmpty()
+                mmBase = mmBase,
+                qqBase = qqBase
             )
         }
 

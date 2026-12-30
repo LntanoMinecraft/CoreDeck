@@ -7,6 +7,8 @@ import com.lntano.coredeck.core.exec.ShellEngine
 import com.lntano.coredeck.core.exec.ShellResult
 import com.lntano.coredeck.core.log.AppLogLevel
 import com.lntano.coredeck.core.log.CoreDeckLogger
+import com.lntano.coredeck.core.terminal.TerminalController
+import com.lntano.coredeck.core.terminal.TerminalStatus
 import com.lntano.coredeck.data.SocialCleanerEngine
 import com.lntano.coredeck.domain.model.SocialAppTarget
 import com.lntano.coredeck.domain.model.SocialCleanCategory
@@ -15,7 +17,9 @@ import com.lntano.coredeck.domain.model.SocialSizeFormatter
 import com.lntano.coredeck.ui.tools.SocialCleanerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -23,6 +27,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -138,6 +143,18 @@ class SocialCleanerTest {
         )
         assertNull(SocialCleanerEngine.parseScanOutput(wrapScan("MM_INST=1")))
         assertNull(SocialCleanerEngine.parseScanOutput(wrapScan("MM_INST=bad\nQQ_INST=0")))
+        assertNull(
+            "应拒绝残留 DIR| 前缀的畸形 MM_BASE",
+            SocialCleanerEngine.parseScanOutputStrict(
+                wrapScan("SCAN_UID=0\nMM_INST=1\nMM_BASE=DIR|/data/user/0/com.tencent.mm\nQQ_INST=0")
+            )
+        )
+        assertNull(
+            "应拒绝非绝对路径的畸形 QQ_BASE",
+            SocialCleanerEngine.parseScanOutputStrict(
+                wrapScan("SCAN_UID=0\nMM_INST=0\nQQ_INST=1\nQQ_BASE=relative/path")
+            )
+        )
     }
 
     @Test
@@ -146,6 +163,10 @@ class SocialCleanerTest {
         val script = engine.buildScanScript()
         assertFalse("常驻会话扫描脚本严禁提前 exit 0", script.contains("exit 0"))
         assertFalse("只读扫描严禁强停应用", script.contains("am force-stop"))
+        assertFalse("扫描脚本严禁使用在 mksh 中失效的 #DIR| 剥离", script.contains("#DIR|"))
+        assertTrue(script.contains("DIR:/data/user/0/"))
+        assertTrue(script.contains("MM_BASE=\"\${MM_DETECT#DIR:}\""))
+        assertTrue(script.contains("QQ_BASE=\"\${QQ_DETECT#DIR:}\""))
         assertFalse(
             "扫描脚本不应依赖 awk",
             script.lineSequence().filterNot { it.trimStart().startsWith("#") }.any { it.contains("awk ") }
@@ -185,6 +206,11 @@ class SocialCleanerTest {
         assertTrue(qqOnly.contains("SEL_QQ_EMOJI=0"))
 
         val all = engine.buildCleanupScript(SocialCleanCategory.entries.toSet())
+        assertFalse("清理脚本严禁使用在 mksh 中失效的 #DIR| 剥离", all.contains("#DIR|"))
+        assertTrue(all.contains("DIR:/data/user/0/"))
+        assertTrue(all.contains("MM_BASE=\"\${MM_DETECT#DIR:}\""))
+        assertTrue(all.contains("QQ_BASE=\"\${QQ_DETECT#DIR:}\""))
+        assertTrue(all.contains("\"PM:\""))
         assertFalse(
             "清理脚本不应依赖 awk",
             all.lineSequence().filterNot { it.trimStart().startsWith("#") }.any { it.contains("awk ") }
@@ -433,6 +459,88 @@ class SocialCleanerTest {
             assertNotNull(state.scanErrorReason)
             assertNull("扫描失败时绝不能生成伪造的未安装报告", state.scanReport)
             assertFalse(state.hasEffectiveSelection)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun terminalRunStreamTriggersRescanAndRefreshesUiToZero() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            var scanCount = 0
+            var sawCleaningTrueDuringStream = false
+            lateinit var vm: SocialCleanerViewModel
+
+            val sequentialShell = object : ShellEngine {
+                override suspend fun checkPrivilege(): PrivilegeState = PrivilegeState.GRANTED
+
+                override suspend fun exec(spec: CommandSpec): ShellResult {
+                    scanCount++
+                    val basicKb = if (scanCount == 1) 25_026L else 0L
+                    return ShellResult(
+                        exitCode = 0,
+                        stdout = wrapScan(
+                            """
+                            SCAN_UID=0
+                            MM_INST=1
+                            MM_BASE=/data/user/0/com.tencent.mm
+                            MM_ACC=1
+                            CAT_WECHAT_BASIC=$basicKb
+                            QQ_INST=1
+                            QQ_BASE=/data/user/0/com.tencent.mobileqq
+                            CAT_QQ_BASIC=0
+                            """.trimIndent()
+                        ),
+                        stderr = ""
+                    )
+                }
+
+                override fun stream(spec: CommandSpec): Flow<ExecEvent> = channelFlow {
+                    sawCleaningTrueDuringStream = vm.uiState.value.isCleaning
+                    send(ExecEvent.Stdout("cleaning internal cache"))
+                    send(ExecEvent.Stdout("${SocialCleanerEngine.SOCIAL_SUMMARY_PREFIX}1000|26026|25026|12|0|0|com.tencent.mm"))
+                    send(ExecEvent.Exit(0))
+                    // 模拟修复后的 ProcessShellEngine.stream：Exit 后不使用 awaitClose 阻塞，立刻结束流
+                }
+
+                override fun closeIdleSession() {}
+            }
+
+            vm = SocialCleanerViewModel(SocialCleanerEngine(sequentialShell), dispatcher)
+            vm.scan()
+            advanceUntilIdle()
+            assertEquals(25_026L * 1024L, vm.uiState.value.selectedEstimatedBytes)
+            assertEquals(1, scanCount)
+
+            val terminal = TerminalController()
+            var finishedCode: Int? = null
+            terminal.runStream(
+                title = "social",
+                flow = vm.buildCleanFlow(),
+                onFinished = { code ->
+                    finishedCode = code
+                    vm.onCleanFinished()
+                }
+            )
+
+            // TerminalController 在 Dispatchers.IO 执行收集，轮询等待其触发回调
+            withTimeout(3_000L) {
+                while (finishedCode == null || terminal.state.value.status == TerminalStatus.RUNNING) {
+                    delay(10L)
+                }
+            }
+            advanceUntilIdle()
+
+            assertTrue("清理期间 isCleaning 应置为 true", sawCleaningTrueDuringStream)
+            assertEquals(0, finishedCode)
+            assertEquals(TerminalStatus.SUCCEEDED, terminal.state.value.status)
+            assertFalse("清理结束后必须释放 isCleaning", vm.uiState.value.isCleaning)
+            assertEquals("清理结束后必须自动触发第二次扫描", 2, scanCount)
+            assertEquals(0L, vm.uiState.value.selectedEstimatedBytes)
+            assertEquals(25_026L, vm.uiState.value.lastSummary?.freedKb)
         } finally {
             Dispatchers.resetMain()
         }

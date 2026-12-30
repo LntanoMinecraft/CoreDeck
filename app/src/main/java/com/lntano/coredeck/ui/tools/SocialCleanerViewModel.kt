@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,6 +29,7 @@ import kotlinx.coroutines.withContext
 @Immutable
 data class SocialCleanerUiState(
     val isScanning: Boolean = false,
+    val isCleaning: Boolean = false,
     val scanReport: SocialScanReport? = null,
     val selectedCategories: Set<SocialCleanCategory> = SocialCleanCategory.defaultSelection,
     val lastSummary: SocialCleanSummary? = null,
@@ -68,7 +71,7 @@ class SocialCleanerViewModel(
     val uiState: StateFlow<SocialCleanerUiState> = _uiState.asStateFlow()
 
     fun scan() {
-        if (_uiState.value.isScanning) return
+        if (_uiState.value.isScanning || _uiState.value.isCleaning) return
         _uiState.update {
             it.copy(
                 isScanning = true,
@@ -144,6 +147,9 @@ class SocialCleanerViewModel(
     fun buildCleanFlow(): Flow<ExecEvent> {
         val targets = _uiState.value.effectiveSelected
         return engine.streamCleanup(targets)
+            .onStart {
+                _uiState.update { it.copy(isCleaning = true) }
+            }
             .onEach { event ->
                 if (event is ExecEvent.Stdout && event.line.startsWith(SocialCleanerEngine.SOCIAL_SUMMARY_PREFIX)) {
                     SocialCleanerEngine.parseCleanSummary(event.line)?.let { summary ->
@@ -151,13 +157,17 @@ class SocialCleanerViewModel(
                     }
                 }
             }
+            .onCompletion {
+                _uiState.update { it.copy(isCleaning = false) }
+            }
             .filterNot { event ->
                 event is ExecEvent.Stdout && event.line.startsWith(SocialCleanerEngine.SOCIAL_SUMMARY_PREFIX)
             }
     }
 
-    /** 清理结束后自动刷新体积统计 */
+    /** 清理结束后先释放清理态，再自动刷新体积统计 */
     fun onCleanFinished() {
+        _uiState.update { it.copy(isCleaning = false) }
         scan()
     }
 

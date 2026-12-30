@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -243,32 +242,33 @@ class ProcessShellEngine(
             }
         }
 
-        val exitCode = withContext(Dispatchers.IO) {
-            val code = process.waitFor()
-            writerJob.join()
-            outJob.join()
-            errJob.join()
-            code
-        }
-        val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
-        if (logged.compareAndSet(false, true)) {
-            val detail = buildStreamDetail(
-                mode = mode,
-                script = spec.script,
-                errTail = snapshotTail(errRing, MAX_STDERR_LOG_CHARS),
-                outTail = if (exitCode != 0) snapshotTail(outRing, MAX_STDOUT_LOG_CHARS) else ""
-            )
-            logger?.shell(
-                summary = "[$tagLabel] stream rc=$exitCode · ${durationMs}ms",
-                detail = detail,
-                exitCode = exitCode,
-                durationMs = durationMs,
-                isError = exitCode != 0
-            )
-        }
-        send(ExecEvent.Exit(exitCode))
-
-        awaitClose {
+        try {
+            val exitCode = withContext(Dispatchers.IO) {
+                val code = process.waitFor()
+                writerJob.join()
+                outJob.join()
+                errJob.join()
+                code
+            }
+            val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+            if (logged.compareAndSet(false, true)) {
+                val detail = buildStreamDetail(
+                    mode = mode,
+                    script = spec.script,
+                    errTail = snapshotTail(errRing, MAX_STDERR_LOG_CHARS),
+                    outTail = if (exitCode != 0) snapshotTail(outRing, MAX_STDOUT_LOG_CHARS) else ""
+                )
+                logger?.shell(
+                    summary = "[$tagLabel] stream rc=$exitCode · ${durationMs}ms",
+                    detail = detail,
+                    exitCode = exitCode,
+                    durationMs = durationMs,
+                    isError = exitCode != 0
+                )
+            }
+            send(ExecEvent.Exit(exitCode))
+        } finally {
+            // 取消或正常结束均立刻回收资源；不使用 awaitClose 避免 Exit 后流永久挂起阻断 onFinished
             if (logged.compareAndSet(false, true)) {
                 val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
                 logger?.shell(

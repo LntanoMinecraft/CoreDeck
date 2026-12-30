@@ -186,4 +186,12 @@ class UiLogicTest {
         assertEquals(1, mw)
         assertEquals(1, mh)
     }
+
+    @Test
+    fun progressiveBlurMath_skipsBlurWhenAtTopOrDuringTransition() {
+        assertEquals(false, ProgressiveBlurMath.shouldRenderBlur(isScrolledUnderBar = false, isBackTransitionActive = false))
+        assertEquals(false, ProgressiveBlurMath.shouldRenderBlur(isScrolledUnderBar = false, isBackTransitionActive = true))
+        assertEquals(false, ProgressiveBlurMath.shouldRenderBlur(isScrolledUnderBar = true, isBackTransitionActive = true))
+        assertEquals(true, ProgressiveBlurMath.shouldRenderBlur(isScrolledUnderBar = true, isBackTransitionActive = false))
+    }
 }

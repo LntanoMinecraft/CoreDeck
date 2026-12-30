@@ -96,6 +96,11 @@ class TerminalController {
                             )
                         }
                     }
+                    synchronized(lock) {
+                        if (activeJob === currentJob) {
+                            activeJob = null
+                        }
+                    }
                     onFinished?.invoke(lastCode)
                 }
             } catch (_: CancellationException) {

@@ -67,6 +67,11 @@ private class BlurSnapshotFlag {
 object ProgressiveBlurMath {
     const val DOWNSAMPLE_SCALE = 0.5f
 
+    /** 仅在列表已滚动至顶栏下方且当前未处于进出场/预测性返回转场期间才执行离屏高斯模糊 */
+    fun shouldRenderBlur(isScrolledUnderBar: Boolean, isBackTransitionActive: Boolean): Boolean {
+        return isScrolledUnderBar && !isBackTransitionActive
+    }
+
     fun intensity(yPx: Float, heightPx: Float): Float {
         if (heightPx <= 0f) return 0f
         val t = (1f - yPx / heightPx).coerceIn(0f, 1f)
@@ -245,7 +250,8 @@ fun ProgressiveBlurScaffold(
                         return@drawWithContent
                     }
 
-                    if (blurEffects == null) {
+                    // 低版本或处于进出场/预测性返回转场期间跳过全部离屏模糊层，仅绘制一次渐变遮罩避免双层掉帧
+                    if (blurEffects == null || !ProgressiveBlurMath.shouldRenderBlur(isScrolledUnderBar, isBackTransitionActive)) {
                         drawRect(brush = fallbackTintBrush, size = Size(size.width, activeBlurHeight))
                         return@drawWithContent
                     }
@@ -266,55 +272,50 @@ fun ProgressiveBlurScaffold(
                     val captureSize = IntSize(halfW, halfCaptureH)
                     val maskSize = IntSize(halfW, halfMaskH)
 
-                    val sizeChanged = snapshotFlag.lastWidth != halfW || snapshotFlag.lastMaskHeight != halfMaskH
-                    val shouldRerender = !isBackTransitionActive || !snapshotFlag.ready || sizeChanged
-
-                    if (shouldRerender) {
-                        // 仅对顶部窄带做 0.5x 降采样录制，先铺不透明底色防卡片间隙穿透
-                        stripLayer.clip = true
-                        stripLayer.record(size = captureSize) {
-                            drawRect(color = surfaceColor, size = Size(halfW.toFloat(), halfCaptureH.toFloat()))
-                            scale(
-                                scaleX = ProgressiveBlurMath.DOWNSAMPLE_SCALE,
-                                scaleY = ProgressiveBlurMath.DOWNSAMPLE_SCALE,
-                                pivot = Offset.Zero
-                            ) {
-                                this@drawWithContent.drawContent()
-                            }
+                    // 仅对顶部窄带做 0.5x 降采样录制，先铺不透明底色防卡片间隙穿透
+                    stripLayer.clip = true
+                    stripLayer.record(size = captureSize) {
+                        drawRect(color = surfaceColor, size = Size(halfW.toFloat(), halfCaptureH.toFloat()))
+                        scale(
+                            scaleX = ProgressiveBlurMath.DOWNSAMPLE_SCALE,
+                            scaleY = ProgressiveBlurMath.DOWNSAMPLE_SCALE,
+                            pivot = Offset.Zero
+                        ) {
+                            this@drawWithContent.drawContent()
                         }
-
-                        recordBlurBand(
-                            stripLayer = stripLayer,
-                            blurLayer = softBlurLayer,
-                            maskLayer = softMaskLayer,
-                            effect = blurEffects.first,
-                            maskBrush = softMaskBrush,
-                            captureSize = captureSize,
-                            maskSize = maskSize
-                        )
-                        recordBlurBand(
-                            stripLayer = stripLayer,
-                            blurLayer = midBlurLayer,
-                            maskLayer = midMaskLayer,
-                            effect = blurEffects.second,
-                            maskBrush = midMaskBrush,
-                            captureSize = captureSize,
-                            maskSize = maskSize
-                        )
-                        recordBlurBand(
-                            stripLayer = stripLayer,
-                            blurLayer = strongBlurLayer,
-                            maskLayer = strongMaskLayer,
-                            effect = blurEffects.third,
-                            maskBrush = strongMaskBrush,
-                            captureSize = captureSize,
-                            maskSize = maskSize
-                        )
-
-                        snapshotFlag.ready = true
-                        snapshotFlag.lastWidth = halfW
-                        snapshotFlag.lastMaskHeight = halfMaskH
                     }
+
+                    recordBlurBand(
+                        stripLayer = stripLayer,
+                        blurLayer = softBlurLayer,
+                        maskLayer = softMaskLayer,
+                        effect = blurEffects.first,
+                        maskBrush = softMaskBrush,
+                        captureSize = captureSize,
+                        maskSize = maskSize
+                    )
+                    recordBlurBand(
+                        stripLayer = stripLayer,
+                        blurLayer = midBlurLayer,
+                        maskLayer = midMaskLayer,
+                        effect = blurEffects.second,
+                        maskBrush = midMaskBrush,
+                        captureSize = captureSize,
+                        maskSize = maskSize
+                    )
+                    recordBlurBand(
+                        stripLayer = stripLayer,
+                        blurLayer = strongBlurLayer,
+                        maskLayer = strongMaskLayer,
+                        effect = blurEffects.third,
+                        maskBrush = strongMaskBrush,
+                        captureSize = captureSize,
+                        maskSize = maskSize
+                    )
+
+                    snapshotFlag.ready = true
+                    snapshotFlag.lastWidth = halfW
+                    snapshotFlag.lastMaskHeight = halfMaskH
 
                     val scaleBackX = size.width / halfW.toFloat()
                     val scaleBackY = activeBlurHeight / halfMaskH.toFloat()
@@ -336,7 +337,13 @@ fun ProgressiveBlurScaffold(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .onSizeChanged { measuredBarPx = it.height }
+                .onSizeChanged {
+                    if (it.height > 0 && it.height != measuredBarPx &&
+                        (measuredBarPx > 0 || kotlin.math.abs(it.height - minTopBarPx) > 1f)
+                    ) {
+                        measuredBarPx = it.height
+                    }
+                }
         ) {
             topBar()
         }

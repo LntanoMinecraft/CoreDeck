@@ -1,10 +1,20 @@
 package com.lntano.coredeck
 
 import com.lntano.coredeck.core.exec.BackendTokens
+import com.lntano.coredeck.core.log.AppLogEntry
 import com.lntano.coredeck.core.log.AppLogFilter
 import com.lntano.coredeck.core.log.AppLogLevel
 import com.lntano.coredeck.core.log.CoreDeckLogger
+import com.lntano.coredeck.ui.logs.AppLogsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,6 +51,76 @@ class CoreDeckLoggerTest {
         assertEquals(1, CoreDeckLogger.filterEntries(all, AppLogFilter.WARN).size)
         assertEquals(1, CoreDeckLogger.filterEntries(all, AppLogFilter.ERROR).size)
         assertEquals(AppLogLevel.ERROR, CoreDeckLogger.filterEntries(all, AppLogFilter.ERROR).first().level)
+
+        val counts = CoreDeckLogger.computeCounts(all)
+        assertEquals(4, counts.all)
+        assertEquals(2, counts.shell)
+        assertEquals(1, counts.warn)
+        assertEquals(1, counts.error)
+    }
+
+    @Test
+    fun entryPreformatsTimestampAndMetaText() {
+        val entry = AppLogEntry(
+            id = 1L,
+            timestampMs = 1_700_000_000_000L,
+            level = AppLogLevel.SHELL,
+            tag = CoreDeckLogger.TAG_SHELL,
+            summary = "cmd",
+            exitCode = 0,
+            durationMs = 42L
+        )
+        assertEquals(CoreDeckLogger.formatTimestampShort(1_700_000_000_000L), entry.formattedTime)
+        assertEquals("rc=0 · 42 ms", entry.metaText)
+
+        val noMeta = entry.copy(
+            exitCode = null,
+            durationMs = null,
+            metaText = CoreDeckLogger.buildMetaText(null, null)
+        )
+        assertEquals("", noMeta.metaText)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun appLogsViewModelFiltersExpandsAndClears() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val logger = CoreDeckLogger(logDir = null)
+            logger.info("Overview", "ok")
+            logger.warn("SocialCleaner", "warn-1")
+            logger.shell("[social.scan] rc=1", exitCode = 1, durationMs = 12L, isError = true)
+
+            val vm = AppLogsViewModel(logger, computeDispatcher = dispatcher)
+            val collectJob = launch { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            assertEquals(3, vm.uiState.value.counts.all)
+            assertEquals(1, vm.uiState.value.counts.shell)
+            assertEquals(1, vm.uiState.value.counts.warn)
+            assertEquals(1, vm.uiState.value.counts.error)
+            assertEquals(3, vm.uiState.value.filteredEntries.size)
+
+            vm.selectFilter(AppLogFilter.ERROR)
+            advanceUntilIdle()
+            assertEquals(1, vm.uiState.value.filteredEntries.size)
+            val errId = vm.uiState.value.filteredEntries.first().id
+
+            vm.toggleExpanded(errId)
+            advanceUntilIdle()
+            assertTrue(errId in vm.uiState.value.expandedIds)
+
+            vm.clearLogs()
+            advanceUntilIdle()
+            assertEquals(0, vm.uiState.value.counts.all)
+            assertTrue(vm.uiState.value.filteredEntries.isEmpty())
+            assertTrue(vm.uiState.value.expandedIds.isEmpty())
+
+            collectJob.cancel()
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

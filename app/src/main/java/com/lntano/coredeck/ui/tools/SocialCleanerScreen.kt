@@ -306,7 +306,7 @@ fun SocialCleanerScreen(
                 ) {
                     FilledTonalButton(
                         onClick = { viewModel.scan() },
-                        enabled = env.privilegeGranted && !uiState.isScanning,
+                        enabled = env.privilegeGranted && !uiState.isScanning && !uiState.isCleaning,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -317,7 +317,7 @@ fun SocialCleanerScreen(
                     }
                     Button(
                         onClick = { showConfirm = true },
-                        enabled = env.privilegeGranted && !uiState.isScanning && uiState.hasEffectiveSelection,
+                        enabled = env.privilegeGranted && !uiState.isScanning && !uiState.isCleaning && uiState.hasEffectiveSelection,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.weight(1f)
                     ) {
